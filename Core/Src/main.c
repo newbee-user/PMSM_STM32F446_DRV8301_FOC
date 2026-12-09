@@ -175,6 +175,9 @@ if (Encoder_Start() != HAL_OK)
     Error_Handler();
 }
 
+/* 暂时以上电位置作为机械0° */
+Encoder_SetMechanicalZero();
+
 Encoder_ResetSpeedMeasurement();
 
 /* 初始化算法，不执行控制计算 */
@@ -378,6 +381,23 @@ current_test_negative =
 						MOTOR_COMMAND_CLEAR_FAULT)
 				{	
 					pending_fault_clear_request = 1U;
+				}
+				else if (serial_command.type ==
+						MOTOR_COMMAND_ZERO)
+				{
+					/*
+					* 丢弃尚未执行的速度命令，
+					* 防止设置零点后立即启动。
+					*/
+					pending_start_rpm = 0;
+
+					/*
+					* 函数内部会检查：
+					* 1. 不存在运行请求；
+					* 2. PWM已经关闭；
+					* 3. 实际速度在±5 rpm以内。
+					*/
+					(void)MotorControl_SetMechanicalZero();
 				}
 				else
 				{	

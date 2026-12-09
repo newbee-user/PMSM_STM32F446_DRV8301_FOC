@@ -106,5 +106,9 @@ void MotorControl_CheckStall(void);
 /* 主循环调用：检查实际转速是否超限 */
 void MotorControl_CheckOverspeed(void);
 
+/*
+ * 电机停止后，将当前位置设置为机械0°。
+ */
+HAL_StatusTypeDef MotorControl_SetMechanicalZero(void);
 
 #endif

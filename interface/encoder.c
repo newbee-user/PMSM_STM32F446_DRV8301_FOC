@@ -11,6 +11,12 @@ static volatile int32_t encoder_speed_rpm = 0;
 
 static uint8_t speed_measurement_ready = 0U;
 
+/*
+ * 机械位置软件零点。
+ * 保存设置零点时的TIM2原始计数。
+ */
+static uint32_t position_zero_raw_count = 0U;
+
 /* 将硬件计数按32位有符号位置解释，并扩展到64位 ,把原始值解释成正负位置*/
 static int64_t Encoder_GetSignedCount(void)
 {
@@ -134,3 +140,63 @@ int32_t Encoder_GetSpeedRpm(void)
     return encoder_speed_rpm;
 }
 
+float Encoder_GetMechanicalPositionDeg(void)
+{
+    int32_t relative_count;
+
+    relative_count =
+        Encoder_GetRelativePositionCount();
+
+    return ((float)relative_count * 360.0f) /
+           (float)ENCODER_COUNTS_PER_REV;
+}
+float Encoder_GetSingleTurnAngleDeg(void)
+{
+    int32_t count;
+    int32_t single_turn_count;
+
+    count = Encoder_GetRelativePositionCount();
+
+    /*
+     * 只保留当前机械圈内的计数。
+     */
+    single_turn_count =
+        count % (int32_t)ENCODER_COUNTS_PER_REV;
+
+    /*
+     * C语言负数取余可能得到负值，
+     * 将其调整到0～3999。
+     */
+    if (single_turn_count < 0)
+    {
+        single_turn_count +=
+            (int32_t)ENCODER_COUNTS_PER_REV;
+    }
+
+    return ((float)single_turn_count * 360.0f) /
+           (float)ENCODER_COUNTS_PER_REV;
+}
+void Encoder_SetMechanicalZero(void)
+{
+    /*
+     * 只保存当前计数，不修改TIM2->CNT，
+     * 因此不会影响Simulink中的FOC电角度。
+     */
+    position_zero_raw_count =
+        Encoder_GetRawCount();
+}
+int32_t Encoder_GetRelativePositionCount(void)
+{
+    uint32_t current_raw_count;
+
+    current_raw_count =
+        Encoder_GetRawCount();
+
+    /*
+     * 先进行无符号减法，再转换为有符号数，
+     * 可以正常处理TIM2的32位计数器回绕。
+     */
+    return (int32_t)(
+        current_raw_count -
+        position_zero_raw_count);
+}

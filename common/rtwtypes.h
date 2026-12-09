@@ -3,9 +3,9 @@
  *
  * Code generated for Simulink model 'PMSM_MC'.
  *
- * Model version                  : 3.0
+ * Model version                  : 3.2
  * Simulink Coder version         : 24.2 (R2024b) 21-Jun-2024
- * C/C++ source code generated on : Thu Oct  8 15:29:29 2026
+ * C/C++ source code generated on : Tue Dec  1 17:04:46 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M

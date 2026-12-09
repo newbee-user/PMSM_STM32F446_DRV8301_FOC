@@ -46,6 +46,14 @@ uint8_t MotorCommand_Read(
 
 		return 1U;
 	}
+	/* 将电机当前位置设置为机械0° */
+	if (strcmp(line, "ZERO") == 0)
+	{
+		command->type =
+			MOTOR_COMMAND_ZERO;
+
+		return 1U;
+	}
 
     /* 转速命令，例如S1000或S-500 */
     if (line[0] == 'S')

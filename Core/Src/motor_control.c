@@ -33,6 +33,9 @@
 #define MOTOR_STALL_MAX_ACTUAL_RPM       50
 #define MOTOR_STALL_TIMEOUT_MS          800U
 
+/* 设置机械零点时允许的最大残余转速 */
+#define MOTOR_ZERO_MAX_SPEED_RPM    5
+
 
 
 //代表：
@@ -52,6 +55,8 @@
 #define MOTOR_SPEED_RAMP_STEP_RPM     5
 
 #define MOTOR_START_SPEED_RPM    100
+
+#define MOTOR_BUS_TIMEOUT_MS  50U
 
 
 
@@ -98,7 +103,7 @@ static volatile float latest_bus_voltage = 0.0f;
 
 static volatile uint32_t last_bus_success_tick = 0U;//保存最近一次读取成功的毫秒时刻
 static volatile uint8_t bus_sample_received = 0U;//用来区分“上电后还没读到过数据”和“已经成功读到过数据”。
-#define MOTOR_BUS_TIMEOUT_MS  20U
+
 static volatile uint8_t bus_sample_fresh = 0U;
 
 /* 软件运行请求：0=停止，1=请求运行 */
@@ -113,8 +118,24 @@ static uint32_t last_speed_ramp_tick = 0U;
 /* 正在执行正常减速停机 */
 static volatile uint8_t normal_stop_in_progress = 0U;
 
- static volatile MotorControl_CurrentTripSnapshot
+volatile MotorControl_CurrentTripSnapshot
     current_trip_snapshot = {0};
+	
+	
+	/*
+ * 调试用停机原因：
+ * 0：没有异常停机
+ * 1：DRV8301故障
+ * 2：电流转换失败
+ * 3：母线采样超时
+ * 4：母线电压越界
+ * 5：驱动器未准备好
+ * 6：软件过流
+ * 7：模型校准失败
+ * 8：PWM占空比无效
+ * 9：电流采样超时
+ */
+volatile uint8_t motor_stop_reason = 0U;
 
 
 /*
@@ -134,6 +155,9 @@ static void MotorControl_ResetModel(void)
 
     /* 恢复模型要求的初始值 */
     PMSM_MC_initialize();
+	
+	/* 模型初始化后，默认不允许运行 */
+	MotorRunEnable = 0U;
 
     /* 清除目标转速和上一次计算结果 */
     MotorSpdRef = 0;
@@ -185,7 +209,19 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
      * 当前运行请求为0，采样中断不会执行模型step，
      * 因此可以在主循环中复位模型内部状态。
      */
-    MotorControl_ResetModel();
+    /*
+	* Switch=0：上电后的初始状态，第一次启动需要执行校准；
+	* Switch=4：已经完成校准后的停止状态，再启动不需要重新校准；
+	* 其他状态：说明上次没有正常停止，重新复位模型更安全。
+	*/
+	if ((PMSM_MC_B.Switch != 0U) &&
+		(PMSM_MC_B.Switch != 4U))
+	{
+		MotorControl_ResetModel();
+	}
+
+	/* 提交启动请求之前暂时保持模型停止 */
+	MotorRunEnable = 0U;
 
     /*
      * 再次检查，并提交启动请求。
@@ -205,26 +241,21 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
 		/* 保存最终目标转速 */
 		speed_target_rpm = speed_rpm;
 
-		/*
-		* 模型需要非零转速指令才能进入编码器对齐流程。
-		* 启动时先限制在已经验证安全的±100 rpm。
-		*/
-		if (speed_rpm > MOTOR_START_SPEED_RPM)
-		{
-			MotorSpdRef = MOTOR_START_SPEED_RPM;
-		}
-		else if (speed_rpm < -MOTOR_START_SPEED_RPM)
-		{
-			MotorSpdRef = -MOTOR_START_SPEED_RPM;
-		}
-		else
-		{
-			MotorSpdRef = speed_rpm;
-		}
+		
+		MotorSpdRef = 0;
 
 		last_speed_ramp_tick = HAL_GetTick();
+		
+		/* 新一次启动，清除上一次调试原因 */
+		motor_stop_reason = 0U;
+		/*
+		* 允许Simulink状态机运行：
+		* 第一次启动会从状态0进入校准；
+		* 正常停机后再启动会从状态4直接进入状态5。
+		*/
+		MotorRunEnable = 1U;
 		control_run_requested = 1U;
-		}
+	}
 
     __set_PRIMASK(primask);
 
@@ -332,6 +363,7 @@ void MotorADC_InjectedSampleCallback(
 	}
 	if (driver_fault_latched != 0U)
 	{
+		motor_stop_reason = 1U;
 		MotorControl_Stop();
 		return;
 	}
@@ -356,6 +388,7 @@ void MotorADC_InjectedSampleCallback(
 	if (MotorControl_UpdatePhaseCurrents(raw_u, raw_v)
 		!= HAL_OK)
 	{
+		motor_stop_reason = 2U;
 		MotorControl_Stop();
 		return;
 	}
@@ -363,6 +396,7 @@ void MotorADC_InjectedSampleCallback(
 	/* 母线数据尚未收到或已超时：关闭功率输出 */
 	if (bus_sample_fresh == 0U)
 	{
+		motor_stop_reason = 3U;
 		MotorControl_Stop();
 		return;
 	}
@@ -371,73 +405,87 @@ void MotorADC_InjectedSampleCallback(
 	if (!((VBus_Sample >= MOTOR_BUS_MIN_VOLTAGE_V) &&
 		(VBus_Sample <= MOTOR_BUS_MAX_VOLTAGE_V)))
 	{
+		motor_stop_reason = 4U;
 		MotorControl_Stop();
 		return;
 	}
 	/* 驱动尚未配置完成，不允许执行控制算法 */
 	if (driver_config_ready == 0U)
 	{
+		motor_stop_reason = 5U;
 		MotorControl_Stop();
 		return;
 	}
 	
 	
 	
-	/* 数据正常，但尚未收到运行请求 */
-	if (control_run_requested == 0U)
+	/*
+	 * 只有存在运行请求时，才执行软件过流保护。
+	 * 停止状态不进行过流判断，避免零点噪声误触发。
+	 */
+	if (control_run_requested != 0U)
 	{
-		return;
-	}
-	
-	/* Switch == 5 表示模型已进入正常闭环运行 */
-	if (PMSM_MC_B.Switch == 5U)
-	{
-		current_trip_a = MOTOR_RUN_CURRENT_TRIP_A;
-	}
-	else
-	{
-		current_trip_a = MOTOR_ALIGN_CURRENT_TRIP_A;
-	}
-
-	/* 任意一相超出当前阶段的允许范围，就锁存故障并停机 */
-	if (!((ACurrent_Sample >= -current_trip_a) &&
-      (ACurrent_Sample <=  current_trip_a) &&
-      (BCurrent_Sample >= -current_trip_a) &&
-      (BCurrent_Sample <=  current_trip_a) &&
-      (CCurrent_Sample >= -current_trip_a) &&
-      (CCurrent_Sample <=  current_trip_a)))
-	{
-		/*
-		* 只保存第一次过流的数据，防止后续数据覆盖
-		* 最初导致故障的现场。
-		*/
-		if (current_trip_latched == 0U)
+		/* Switch == 5 表示模型已进入正常闭环运行 */
+		if (PMSM_MC_B.Switch == 5U)
 		{
-			MotorControl_CaptureCurrentTripSnapshot();
+			current_trip_a = MOTOR_RUN_CURRENT_TRIP_A;
+		}
+		else
+		{
+			current_trip_a = MOTOR_ALIGN_CURRENT_TRIP_A;
 		}
 
-		current_trip_latched = 1U;
+		/* 任意一相超过允许范围，锁存故障并立即停机 */
+		if (!((ACurrent_Sample >= -current_trip_a) &&
+			  (ACurrent_Sample <=  current_trip_a) &&
+			  (BCurrent_Sample >= -current_trip_a) &&
+			  (BCurrent_Sample <=  current_trip_a) &&
+			  (CCurrent_Sample >= -current_trip_a) &&
+			  (CCurrent_Sample <=  current_trip_a)))
+		{
+			/*
+			 * 只保存第一次过流的数据，
+			 * 防止后续采样覆盖故障现场。
+			 */
+			if (current_trip_latched == 0U)
+			{
+				MotorControl_CaptureCurrentTripSnapshot();
+			}
 
-		/* 保存完成后再关闭控制和PWM */
-		MotorControl_Stop();
-		return;
+			current_trip_latched = 1U;
+			motor_stop_reason = 6U;
+
+			MotorControl_Stop();
+			return;
+		}
 	}
 
 
 	/*
-	* 输入已经在前面更新：
-	* Ecode_Cnt
-	* VBus_Sample
-	* ACurrent_Sample
-	* BCurrent_Sample
-	* CCurrent_Sample
-	*/
-
-	/* 使用本次采样结果，执行一次控制算法 */
+	 * 无论电机运行还是停止，都持续执行模型。
+	 *
+	 * 停止状态下：
+	 * MotorRunEnable = 0；
+	 * 模型保持或进入Switch = 4；
+	 * 但内部编码器测速仍然持续更新。
+	 */
 	PMSM_MC_step();
+
+
+	/*
+	 * 当前没有运行请求：
+	 * 模型可以继续计算和更新编码器测速，
+	 * 但必须保证TIM1主输出关闭。
+	 */
+	if (control_run_requested == 0U)
+	{
+		MotorPWM_DisableOutputs();
+		return;
+	}
 	/* 新增：模型进入 CalFailed，结束本次启动请求 */
 	if (PMSM_MC_B.Switch == 3U)
 	{
+		motor_stop_reason = 7U;
 		MotorControl_Stop();
 		return;
 	}
@@ -476,6 +524,7 @@ void MotorADC_InjectedSampleCallback(
 			VVoltage_PWM,
 			WVoltage_PWM) != HAL_OK)
 	{
+		motor_stop_reason = 8U;
 		/* 占空比无效或定时器配置异常，撤销运行请求 */
 		MotorControl_Stop();
 		return;
@@ -544,6 +593,9 @@ void MotorControl_Stop(void)
     uint32_t primask = __get_PRIMASK();
 
     __disable_irq();
+	
+	/* 无论正常停机还是故障停机，都取消模型运行许可 */
+	MotorRunEnable = 0U;
 
     control_run_requested = 0U;
 	speed_target_rpm = 0;
@@ -864,6 +916,7 @@ void MotorControl_CheckCurrentSampleTimeout(void)
         ((uint32_t)(HAL_GetTick() - last_current_sample_tick)
          >= MOTOR_CURRENT_SAMPLE_TIMEOUT_MS))
     {
+		motor_stop_reason = 9U;
         MotorControl_Stop();
     }
 
@@ -898,6 +951,25 @@ void MotorControl_UpdateSpeedRamp(void)
     uint32_t now;
     int16_t current;
     int16_t target;
+	
+	/*
+	 * 已经把MotorRunEnable清零后，
+	 * 等待Simulink状态机从状态5进入状态4。
+	 */
+	if ((normal_stop_in_progress != 0U) &&
+		(MotorRunEnable == 0U))
+	{
+		if (PMSM_MC_B.Switch == 4U)
+		{
+			/*
+			 * 模型已经安全进入停止状态，
+			 * 现在才真正关闭控制计算和PWM。
+			 */
+			MotorControl_Stop();
+		}
+
+		return;
+	}
 
     /* 尚未启动或者尚未完成编码器对齐 */
     if ((control_run_requested == 0U) ||
@@ -905,6 +977,7 @@ void MotorControl_UpdateSpeedRamp(void)
     {
         return;
     }
+	
 
     now = HAL_GetTick();
 
@@ -963,14 +1036,20 @@ void MotorControl_UpdateSpeedRamp(void)
 	* 正常停机过程中，速度斜坡已经降到0，
 	* 不再依赖模型状态4，直接完成最终停机。
 	*/
+	/* 先将本次斜坡计算结果写入模型参考转速 */
+	MotorSpdRef = current;
+
+	/*
+	 * 正常停机斜坡已经到达0：
+	 * 暂时不直接关闭控制计算，
+	 * 先通知Simulink状态机进入状态4。
+	 */
 	if ((normal_stop_in_progress != 0U) &&
 		(current == 0))
 	{
-		MotorControl_Stop();
+		MotorRunEnable = 0U;
 		return;
 	}
-
-	MotorSpdRef = current;
 }
 
 
@@ -1088,6 +1167,44 @@ HAL_StatusTypeDef MotorControl_ClearFaults(void)
 	stall_start_tick = 0U;
 
     __set_PRIMASK(primask);
+
+    return HAL_OK;
+}
+//增加安全设置函数
+HAL_StatusTypeDef MotorControl_SetMechanicalZero(void)
+{
+    int32_t actual_rpm;
+
+    actual_rpm =
+        Encoder_GetSpeedRpm();
+
+    /* 仍然存在运行请求，不允许修改机械零点 */
+    if (control_run_requested != 0U)
+    {
+        return HAL_BUSY;
+    }
+
+    /* PWM功率输出仍然开启，不允许修改机械零点 */
+    if ((TIM1->BDTR & TIM_BDTR_MOE) != 0U)
+    {
+        return HAL_BUSY;
+    }
+
+    /*
+     * 转子仍然在运动时不允许设置零点。
+     * 必须等待实际转速进入±5 rpm。
+     */
+    if ((actual_rpm > MOTOR_ZERO_MAX_SPEED_RPM) ||
+        (actual_rpm < -MOTOR_ZERO_MAX_SPEED_RPM))
+    {
+        return HAL_BUSY;
+    }
+
+    /*
+     * 只更新软件零点偏置，
+     * 不清除TIM2计数器。
+     */
+    Encoder_SetMechanicalZero();
 
     return HAL_OK;
 }

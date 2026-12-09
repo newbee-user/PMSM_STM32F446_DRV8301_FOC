@@ -3,9 +3,9 @@
  *
  * Code generated for Simulink model 'PMSM_MC'.
  *
- * Model version                  : 3.0
+ * Model version                  : 3.2
  * Simulink Coder version         : 24.2 (R2024b) 21-Jun-2024
- * C/C++ source code generated on : Thu Oct  8 15:29:29 2026
+ * C/C++ source code generated on : Tue Dec  1 17:04:46 2026
  *
  * Target selection: ert.tlc
  * Embedded hardware selection: ARM Compatible->ARM Cortex-M
@@ -19,9 +19,6 @@
 #include "multiword_types.h"
 #include <stddef.h>
 #include <float.h>
-
-#define MC_ALIGN_VOLTAGE_V           0.5F
-#define MC_ALIGN_COUNT_TOLERANCE     30
 
 /* Named constants for Chart: '<S135>/MotCtrModMgr' */
 #define PMSM_MC_IN_CalFailed           ((uint8_T)1U)
@@ -90,6 +87,7 @@ real32_T CCurrent_Sample;              /* '<Root>/CCurrent_Sample' */
 int32_T Ecode_Cnt;                     /* '<Root>/Ecode_Cnt' */
 int16_T MotorSpdRef;                   /* '<Root>/MotorSpdRef' */
 real32_T VBus_Sample;                  /* '<Root>/VBus_Sample' */
+uint8_T MotorRunEnable;                /* '<Root>/MotorRunEnable' */
 real32_T UVoltage_PWM;                 /* '<S3>/Saturation1' */
 real32_T VVoltage_PWM;                 /* '<S3>/Saturation2' */
 real32_T WVoltage_PWM;                 /* '<S3>/Saturation3' */
@@ -556,7 +554,7 @@ static void PMSM_MC_RangeCheck(void)
     }
   }
 
-  if (qY > MC_ALIGN_COUNT_TOLERANCE) {
+  if (qY > 2000) {
     PMSM_MC_DW.MotCalNormal = false;
   } else {
     PMSM_MC_DW.MotCalNormal = true;
@@ -633,7 +631,7 @@ void PMSM_MC_step(void)
     /* Outputs for Function Call SubSystem: '<S1>/MC_LowFrqTask' */
     /* Chart: '<S135>/MotCtrModMgr' incorporates:
      *  Inport: '<Root>/Ecode_Cnt'
-     *  Inport: '<Root>/MotorSpdRef'
+     *  Inport: '<Root>/MotorRunEnable'
      */
     elapsedTicks = PMSM_MC_M->Timing.clockTick0 - PMSM_MC_DW.previousTicks;
     PMSM_MC_DW.previousTicks = PMSM_MC_M->Timing.clockTick0;
@@ -653,7 +651,7 @@ void PMSM_MC_step(void)
       switch (PMSM_MC_DW.is_c1_PMSM_MC) {
        case PMSM_MC_IN_CalFailed:
         PMSM_MC_B.Switch = 3U;
-        if (MotorSpdRef == 0) {
+        if (MotorRunEnable == 0) {
           PMSM_MC_DW.is_c1_PMSM_MC = PMSM_MC_IN_Calibrate;
           PMSM_MC_DW.is_Calibrate = PMSM_MC_IN_Init;
           PMSM_MC_B.Switch = 0U;
@@ -698,7 +696,7 @@ void PMSM_MC_step(void)
 
          case PMSM_MC_IN_Init:
           PMSM_MC_B.Switch = 0U;
-          if (MotorSpdRef != 0) {
+          if (MotorRunEnable != 0) {
             PMSM_MC_DW.temporalCounter_i1 = 0U;
             PMSM_MC_DW.is_Calibrate = PMSM_MC_IN_Calibrate1;
             PMSM_MC_B.Switch = 1U;
@@ -728,14 +726,14 @@ void PMSM_MC_step(void)
         /* case IN_Normal: */
         if (PMSM_MC_DW.is_Normal == PMSM_MC_IN_Run) {
           PMSM_MC_B.Switch = 5U;
-          if (MotorSpdRef == 0) {
+          if (MotorRunEnable == 0) {
             PMSM_MC_DW.is_Normal = PMSM_MC_IN_Stop;
             PMSM_MC_B.Switch = 4U;
           }
         } else {
           /* case IN_Stop: */
           PMSM_MC_B.Switch = 4U;
-          if (MotorSpdRef != 0) {
+          if (MotorRunEnable != 0) {
             PMSM_MC_DW.is_Normal = PMSM_MC_IN_Run;
             PMSM_MC_B.Switch = 5U;
           }
@@ -1062,11 +1060,11 @@ void PMSM_MC_step(void)
      */
     switch (PMSM_MC_B.Switch) {
      case 1:
-      rtb_Sum = MC_ALIGN_VOLTAGE_V;
+      rtb_Sum = 0.5F;
       break;
 
      case 2:
-      rtb_Sum = MC_ALIGN_VOLTAGE_V;
+      rtb_Sum = 0.5F;
       break;
 
      case 3:

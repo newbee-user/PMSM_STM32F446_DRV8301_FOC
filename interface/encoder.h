@@ -21,4 +21,22 @@ void Encoder_UpdateSpeedMeasurement(void);
 
 /* 获取编码器计算的机械转速，单位rpm */
 int32_t Encoder_GetSpeedRpm(void);
+
+/*
+ * 获取从TIM2计数零点开始的累计机械位置。
+ * 单位：度；可以大于360°或者小于0°。
+ */
+float Encoder_GetMechanicalPositionDeg(void);
+
+/*
+ * 获取当前单圈机械角度。
+ * 单位：度；范围为0～360°。
+ */
+float Encoder_GetSingleTurnAngleDeg(void);
+
+/* 将当前机械位置定义为0°，不清除TIM2计数器 */
+void Encoder_SetMechanicalZero(void);
+
+/* 获取相对于软件零点的编码器计数 */
+int32_t Encoder_GetRelativePositionCount(void);
 #endif
