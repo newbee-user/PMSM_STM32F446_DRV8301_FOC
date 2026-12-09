@@ -288,3 +288,76 @@ uint8_t DRV8301_IsFaultActive(void)
     return (HAL_GPIO_ReadPin(FAULT_GPIO_Port, FAULT_Pin) == GPIO_PIN_RESET) ? 1U : 0U;
 }
 
+HAL_StatusTypeDef DRV8301_ReadFaultStatus(
+    DRV8301_FaultStatus *status)
+{
+    uint16_t status1;
+    uint16_t status2;
+
+    if (status == NULL)
+    {
+        return HAL_ERROR;
+    }
+
+    if (DRV8301_ReadRegister(
+            DRV8301_REG_STATUS1,
+            &status1) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
+    if (DRV8301_ReadRegister(
+            DRV8301_REG_STATUS2,
+            &status2) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
+    /* DRV8301每个寄存器的有效数据为D10～D0 */
+    status->status1 = status1 & DRV8301_DATA_MASK;
+    status->status2 = status2 & DRV8301_DATA_MASK;
+	
+	/* 解析Status Register 1 */
+	status->fault =
+		(uint8_t)((status->status1 >> 10U) & 0x01U);
+
+	status->gvdd_uv =
+		(uint8_t)((status->status1 >> 9U) & 0x01U);
+
+	status->pvdd_uv =
+		(uint8_t)((status->status1 >> 8U) & 0x01U);
+
+	status->overtemperature_shutdown =
+		(uint8_t)((status->status1 >> 7U) & 0x01U);
+
+	status->overtemperature_warning =
+		(uint8_t)((status->status1 >> 6U) & 0x01U);
+
+	status->fet_ha_overcurrent =
+		(uint8_t)((status->status1 >> 5U) & 0x01U);
+
+	status->fet_la_overcurrent =
+		(uint8_t)((status->status1 >> 4U) & 0x01U);
+
+	status->fet_hb_overcurrent =
+		(uint8_t)((status->status1 >> 3U) & 0x01U);
+
+	status->fet_lb_overcurrent =
+		(uint8_t)((status->status1 >> 2U) & 0x01U);
+
+	status->fet_hc_overcurrent =
+		(uint8_t)((status->status1 >> 1U) & 0x01U);
+
+	status->fet_lc_overcurrent =
+		(uint8_t)(status->status1 & 0x01U);
+
+	/* 解析Status Register 2 */
+	status->gvdd_ov =
+		(uint8_t)((status->status2 >> 7U) & 0x01U);
+
+	status->device_id =
+		(uint8_t)(status->status2 & 0x0FU);
+
+    return HAL_OK;
+}
+

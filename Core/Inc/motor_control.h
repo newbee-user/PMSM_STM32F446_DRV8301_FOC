@@ -2,12 +2,31 @@
 #define MOTOR_CONTROL_H
 
 #include "main.h"
+#include "drv8301.h"
 
 
 
 HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
     uint16_t raw_u,
     uint16_t raw_v);
+	
+typedef struct
+{
+    int16_t target_rpm;       /* 最终目标转速 */
+    int16_t reference_rpm;    /* 斜坡后的当前参考转速 */
+    int16_t actual_rpm;       /* 模型计算的实际转速 */
+	
+	float bus_voltage;        /* 最近一次母线电压，单位V */
+
+    uint8_t model_state;      /* PMSM_MC_B.Switch */
+    uint8_t run_requested;    /* 是否存在运行请求 */
+    uint8_t pwm_enabled;      /* TIM1主输出是否开启 */
+
+    uint8_t driver_fault;     /* DRV8301故障锁存 */
+    uint8_t current_trip;     /* 软件过流锁存 */
+} MotorControl_Status;
+
+
 	
 /* 初始化算法 */
 void MotorControl_Init(void);
@@ -52,5 +71,17 @@ HAL_StatusTypeDef MotorControl_SetSpeedTarget(
 void MotorControl_UpdateSpeedRamp(void);
 
 void MotorControl_RequestNormalStop(void);
+
+/* 获取一组一致的电机运行状态 */
+void MotorControl_GetStatus(MotorControl_Status *status);
+
+HAL_StatusTypeDef MotorControl_ClearFaults(void);
+
+
+HAL_StatusTypeDef MotorControl_CaptureDriverFaultStatus(void);
+
+uint8_t MotorControl_GetDriverFaultStatus(
+    DRV8301_FaultStatus *status);
+
 
 #endif

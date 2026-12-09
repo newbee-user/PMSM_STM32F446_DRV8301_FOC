@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "adc.h"
+#include "i2c.h"
 #include "spi.h"
 #include "tim.h"
 #include "usart.h"
@@ -32,6 +33,10 @@
 #include "motor_control.h"
 #include "motor_adc.h"
 #include "motor_pwm.h"
+#include "uart_receiver.h"
+#include "motor_command.h"
+#include "OLED.h"
+#include "motor_display.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -55,6 +60,7 @@
 volatile float current_test_zero;
 volatile float current_test_positive;
 volatile float current_test_negative;
+
 /* 当前驱动板未接，保持为0；实物上电准备时再开启 */
 #define MOTOR_PREP_ENABLE    1U
 
@@ -73,6 +79,9 @@ static MotorPrepState motor_prep_state = MOTOR_PREP_WAIT_BUS;
 static volatile int16_t pending_start_rpm = 0;
 
 static volatile uint8_t pending_stop_request = 0U;
+static volatile uint8_t pending_fault_clear_request = 0U;
+
+static volatile HAL_StatusTypeDef last_fault_clear_status = HAL_ERROR;
 
 /* 供调试器查看，首次发出启动请求后才代表该次结果 */
 static volatile HAL_StatusTypeDef last_start_status = HAL_ERROR;
@@ -126,7 +135,23 @@ int main(void)
   MX_TIM2_Init();
   MX_ADC1_Init();
   MX_ADC2_Init();
+  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
+  
+  
+/* 初始化OLED并显示通信测试信息 */
+MotorDisplay_Init();
+
+//OLED_ShowString(1U, 1U, "OLED OK");
+//OLED_ShowString(2U, 1U, "STM32F446");
+//OLED_ShowString(3U, 1U, "ADDR:0x");
+//OLED_ShowHexNum(3U, 8U, 0x78U, 2U);
+//OLED_ShowString(4U, 1U, "I2C1 100K");
+  
+  if (UARTReceiver_Init(&huart2) != HAL_OK)
+{
+    Error_Handler();
+}
  /* 驱动保持关闭 */
 HAL_GPIO_WritePin(EN_GATE_GPIO_Port,
                   EN_GATE_Pin,
@@ -251,14 +276,19 @@ current_test_negative =
 	static uint16_t bus_raw = 0U;
 	static uint32_t bus_mv = 0U;
 	static HAL_StatusTypeDef bus_status = HAL_ERROR;
+	static uint32_t last_oled_tick = 0U;
 
     uint32_t now;
     uint32_t elapsed;
     uint32_t delta;
     uint32_t sample_hz;
+	MotorCommand_Data serial_command;
+	MotorControl_Status control_status;
 
     MotorADC_SyncDebug debug;
-    char message[120];
+	  
+	DRV8301_FaultStatus driver_fault_status;
+    char message[180];
     int length;
 	
 	 //每一次运行到这里花的tick数，HAL_GetTick 基于 SysTick，默认配置每 1ms 触发一次中断
@@ -267,6 +297,9 @@ current_test_negative =
 	  
 	MotorControl_CheckCurrentSampleTimeout(); 
 	/* 主循环每隔约 1 ms 尝试采一次母线电压 */
+	
+	/* 驱动故障发生后，在主循环中通过SPI保存具体原因 */
+	(void)MotorControl_CaptureDriverFaultStatus();
     if ((now - last_bus_tick) >= 1U)
 	{
 		uint16_t new_raw = 0U;
@@ -339,7 +372,49 @@ current_test_negative =
 
 		case MOTOR_PREP_READY:
 		{
-			if (pending_stop_request != 0U)
+			/*
+			* 先检查串口是否收到新命令，
+			* 再把串口命令转换成现有的pending请求。
+			*/
+			if (MotorCommand_Read(&serial_command) != 0U)
+			{
+				if (serial_command.type == MOTOR_COMMAND_STOP)
+				{
+					/* 串口STOP命令 */
+					pending_start_rpm = 0;
+					pending_stop_request = 1U;
+				}
+				
+				else if (serial_command.type ==
+						MOTOR_COMMAND_SPEED)
+				{
+					/* 串口S1000或者S-500命令 */
+					pending_start_rpm = serial_command.speed_rpm;
+				}
+				else if (serial_command.type ==
+						MOTOR_COMMAND_CLEAR_FAULT)
+				{	
+					pending_fault_clear_request = 1U;
+				}
+				else
+				{	
+					/* 无效命令，不执行操作 */
+				}
+			}
+			if (pending_fault_clear_request != 0U)
+			{
+				pending_fault_clear_request = 0U;
+
+				/* 防止清除故障后立即执行旧的启动命令 */
+				pending_start_rpm = 0;
+
+				last_fault_clear_status =
+					MotorControl_ClearFaults();
+			}
+			
+			
+			
+			else if (pending_stop_request != 0U)
 			{
 				/* 停止优先，同时丢弃尚未执行的启动命令 */
 				pending_start_rpm = 0;
@@ -428,8 +503,101 @@ current_test_negative =
         (uint16_t)length,
         100U);
 		}
-    }
+		
+		MotorControl_GetStatus(&control_status);
+
+		length = snprintf(
+			message,
+			sizeof(message),
+			"MC TGT=%d REF=%d ACT=%d SW=%u RUN=%u MOE=%u DF=%u OC=%u CMD_ST=%u\r\n",
+			(int)control_status.target_rpm,
+			(int)control_status.reference_rpm,
+			(int)control_status.actual_rpm,
+			(unsigned int)control_status.model_state,
+			(unsigned int)control_status.run_requested,
+			(unsigned int)control_status.pwm_enabled,
+			(unsigned int)control_status.driver_fault,
+			(unsigned int)control_status.current_trip,
+			(unsigned int)last_start_status);
+
+		if ((length > 0) &&
+			(length < (int)sizeof(message)))
+		{
+			HAL_UART_Transmit(
+				&huart2,
+				(uint8_t *)message,
+				(uint16_t)length,
+				100U);
+		}
+		/* 只有成功保存过DRV8301故障详情时才打印 */
+		if (MotorControl_GetDriverFaultStatus(
+				&driver_fault_status) != 0U)
+		{
+			length = snprintf(
+				message,
+				sizeof(message),
+				"DRV S1=%03X S2=%03X F=%u GUV=%u PUV=%u "
+				"OTS=%u OTW=%u GOV=%u\r\n",
+				(unsigned int)driver_fault_status.status1,
+				(unsigned int)driver_fault_status.status2,
+				(unsigned int)driver_fault_status.fault,
+				(unsigned int)driver_fault_status.gvdd_uv,
+				(unsigned int)driver_fault_status.pvdd_uv,
+				(unsigned int)driver_fault_status.overtemperature_shutdown,
+				(unsigned int)driver_fault_status.overtemperature_warning,
+				(unsigned int)driver_fault_status.gvdd_ov);
+
+			if ((length > 0) &&
+				(length < (int)sizeof(message)))
+			{
+				HAL_UART_Transmit(
+					&huart2,
+					(uint8_t *)message,
+					(uint16_t)length,
+					100U);
+			}
+
+			length = snprintf(
+				message,
+				sizeof(message),
+				"DRV_OC AH=%u AL=%u BH=%u BL=%u CH=%u CL=%u\r\n",
+				(unsigned int)driver_fault_status.fet_ha_overcurrent,
+				(unsigned int)driver_fault_status.fet_la_overcurrent,
+				(unsigned int)driver_fault_status.fet_hb_overcurrent,
+				(unsigned int)driver_fault_status.fet_lb_overcurrent,
+				(unsigned int)driver_fault_status.fet_hc_overcurrent,
+				(unsigned int)driver_fault_status.fet_lc_overcurrent);
+
+			if ((length > 0) &&
+				(length < (int)sizeof(message)))
+			{
+				HAL_UART_Transmit(
+					&huart2,
+					(uint8_t *)message,
+					(uint16_t)length,
+				100U);
+			}
+		}
+		
+		
+	}
 	MotorControl_UpdateSpeedRamp();
+	
+	 /*
+     * 新增：OLED属于低优先级任务，
+     * 放在主循环其他重要工作之后。
+     */
+    if ((uint32_t)(now - last_oled_tick) >= 100U)
+    {
+        last_oled_tick = now;
+        MotorDisplay_Update();
+    }
+	
+	/*
+	* 每次主循环最多发送OLED的一页。
+	* 如果没有需要刷新的页面，会立即返回。
+	*/
+	OLED_RefreshStep();
 	
 
     /* USER CODE END WHILE */

@@ -56,6 +56,12 @@ static uint8_t calibration_pending = 0U;
 /* 一旦检测到故障就置 1，本阶段仅在系统复位后清零 */
 static volatile uint8_t driver_fault_latched = 0U;
 
+/* 最近一次DRV8301硬件故障详情 */
+static DRV8301_FaultStatus latest_driver_fault_status;
+
+/* 是否已经成功读取到故障详情 */
+static volatile uint8_t driver_fault_status_valid = 0U;
+
 
 /* 应用层收到有效采样的累计次数 */
 static volatile uint32_t current_sample_callback_count = 0U;
@@ -80,13 +86,6 @@ static uint32_t last_speed_ramp_tick = 0U;
 
 /* 正在执行正常减速停机 */
 static volatile uint8_t normal_stop_in_progress = 0U;
-
-
-
-
-
-
-
 
 
 
@@ -540,6 +539,8 @@ void MotorControl_ShutdownDriver(void)
 
 /* 检查目前已接入的软件启动条件，不开启输出 */
 //意思就是收到母线采样电压，数据正常，并且完成了零篇校准，也没有故障
+/* 检查启动条件，但不打开PWM输出 */
+/* 检查目前已接入的软件启动条件，不开启输出 */
 HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
 {
     uint32_t primask;
@@ -548,7 +549,8 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     float bus_voltage;
     uint8_t bus_received;
     uint8_t fault_latched;
-	uint8_t driver_ready;
+    uint8_t current_trip;       /* 新增：软件过流锁存快照 */
+    uint8_t driver_ready;
 
     /* 取出一组一致的状态快照 */
     primask = __get_PRIMASK();
@@ -558,12 +560,19 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     bus_tick = last_bus_success_tick;
     bus_received = bus_sample_received;
     fault_latched = driver_fault_latched;
-	driver_ready = driver_config_ready;
+    current_trip = current_trip_latched;  /* 新增 */
+    driver_ready = driver_config_ready;
 
     __set_PRIMASK(primask);
 
-    /* 已锁存故障，或者FAULT引脚当前有效 */
+    /*
+     * 以下任意故障存在，都拒绝启动：
+     * 1. DRV8301故障已经锁存；
+     * 2. 软件过流已经锁存；
+     * 3. FAULT引脚当前仍然有效。
+     */
     if ((fault_latched != 0U) ||
+        (current_trip != 0U) ||
         (DRV8301_IsFaultActive() != 0U))
     {
         return HAL_ERROR;
@@ -571,31 +580,37 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
 
     /* 尚未完成真实电流零偏校准 */
     if ((calibration_pending != 0U) ||
-		(MotorADC_CurrentOffsetsReady() == 0U))
-	{
-		return HAL_ERROR;
-	}
+        (MotorADC_CurrentOffsetsReady() == 0U))
+    {
+        return HAL_ERROR;
+    }
 
     /* 尚未收到母线采样 */
     if (bus_received == 0U)
     {
         return HAL_ERROR;
     }
-	
-	
-	uint32_t current_tick = last_current_sample_tick;
-	now = HAL_GetTick();
 
-	if ((current_sample_received == 0U) ||
-		((uint32_t)(now - current_tick) >= MOTOR_CURRENT_SAMPLE_TIMEOUT_MS))
-	{
-		return HAL_ERROR;
-	}
+    {
+        uint32_t current_tick =
+            last_current_sample_tick;
+
+        now = HAL_GetTick();
+
+        /* 尚未收到电流采样，或者电流采样已经超时 */
+        if ((current_sample_received == 0U) ||
+            ((uint32_t)(now - current_tick) >=
+             MOTOR_CURRENT_SAMPLE_TIMEOUT_MS))
+        {
+            return HAL_ERROR;
+        }
+    }
 
     now = HAL_GetTick();
 
     /* 母线采样已经超时 */
-    if ((uint32_t)(now - bus_tick) >= MOTOR_BUS_TIMEOUT_MS)
+    if ((uint32_t)(now - bus_tick) >=
+        MOTOR_BUS_TIMEOUT_MS)
     {
         return HAL_ERROR;
     }
@@ -606,11 +621,12 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     {
         return HAL_ERROR;
     }
-	/* 驱动配置尚未成功，不接受启动请求 */
-	if (driver_ready == 0U)
-	{
-		return HAL_ERROR;
-	}
+
+    /* 驱动配置尚未成功，不接受启动请求 */
+    if (driver_ready == 0U)
+    {
+        return HAL_ERROR;
+    }
 
     return HAL_OK;
 }
@@ -904,4 +920,154 @@ HAL_StatusTypeDef MotorControl_RequestSpeed(
 
     /* 当前停止：执行完整启动流程 */
     return MotorControl_RequestStart(speed_rpm);
+}
+
+void MotorControl_GetStatus(
+    MotorControl_Status *status)
+{
+    uint32_t primask;
+
+    if (status == NULL)
+    {
+        return;
+    }
+
+    /*
+     * 暂时关闭中断，保证这些变量来自同一时刻，
+     * 防止读取一半时ADC控制中断更新了状态。
+     */
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    status->target_rpm =
+        speed_target_rpm;
+
+    status->reference_rpm =
+        (int16_t)MotorSpdRef;
+	
+
+    status->actual_rpm =
+        (int16_t)MotorActSpd;
+	
+	status->bus_voltage =
+		latest_bus_voltage;
+
+    status->model_state =
+        (uint8_t)PMSM_MC_B.Switch;
+
+    status->run_requested =
+        control_run_requested;
+
+    status->pwm_enabled =
+        ((TIM1->BDTR & TIM_BDTR_MOE) != 0U)
+        ? 1U : 0U;
+	/*
+	* 控制算法已经停止、PWM也已关闭时，
+	* MotorActSpd不再更新，因此对外状态显示为0。
+	*/
+	if ((status->run_requested == 0U) &&
+		(status->pwm_enabled == 0U))
+	{
+		status->actual_rpm = 0;
+	}
+
+    status->driver_fault =
+        driver_fault_latched;
+
+    status->current_trip =
+        current_trip_latched;
+
+    __set_PRIMASK(primask);
+}
+
+
+HAL_StatusTypeDef MotorControl_ClearFaults(void)
+{
+    uint32_t primask;
+
+    /* 电机仍在运行时，禁止清除故障 */
+    if (control_run_requested != 0U)
+    {
+        return HAL_BUSY;
+    }
+
+    /* 清除前再次确保PWM输出关闭 */
+    MotorPWM_DisableOutputs();
+
+    /* DRV8301的FAULT引脚仍然有效，故障原因尚未消失 */
+    if (DRV8301_IsFaultActive() != 0U)
+    {
+        return HAL_ERROR;
+    }
+
+    /* 清除软件锁存状态 */
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    driver_fault_latched = 0U;
+    current_trip_latched = 0U;
+	driver_fault_status_valid = 0U;
+
+    __set_PRIMASK(primask);
+
+    return HAL_OK;
+}
+
+/*
+ * 主循环调用：
+ * 驱动故障锁存后，通过SPI读取一次具体故障原因。
+ */
+HAL_StatusTypeDef MotorControl_CaptureDriverFaultStatus(void)
+{
+    DRV8301_FaultStatus status;
+
+    /* 没有驱动芯片故障，不需要读取 */
+    if (driver_fault_latched == 0U)
+    {
+        return HAL_BUSY;
+    }
+
+    /* 本次故障已经读取成功，不重复进行SPI通信 */
+    if (driver_fault_status_valid != 0U)///* 这个判断是否已经成功读取到故障详情 */
+    {
+        return HAL_OK;
+    }
+
+    if (DRV8301_ReadFaultStatus(&status) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
+    latest_driver_fault_status = status;
+    driver_fault_status_valid = 1U;
+
+    return HAL_OK;
+}
+
+
+/* 获取已经保存的DRV8301故障详情 */
+uint8_t MotorControl_GetDriverFaultStatus(
+    DRV8301_FaultStatus *status)
+{
+    uint32_t primask;
+    uint8_t valid;
+
+    if (status == NULL)
+    {
+        return 0U;
+    }
+
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    valid = driver_fault_status_valid;
+
+    if (valid != 0U)
+    {
+        *status = latest_driver_fault_status;
+    }
+
+    __set_PRIMASK(primask);
+
+    return valid;
 }
