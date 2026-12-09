@@ -24,9 +24,23 @@ typedef struct
 
     uint8_t driver_fault;     /* DRV8301故障锁存 */
     uint8_t current_trip;     /* 软件过流锁存 */
+	uint8_t stall_fault;
+	uint8_t overspeed_fault;
 } MotorControl_Status;
 
+typedef struct
+{
+    float ia;
+    float ib;
+    float ic;
+    float bus_voltage;
 
+    int16_t reference_rpm;
+    int16_t actual_rpm;
+
+    uint8_t model_state;
+    uint8_t valid;
+} MotorControl_CurrentTripSnapshot;
 	
 /* 初始化算法 */
 void MotorControl_Init(void);
@@ -82,6 +96,15 @@ HAL_StatusTypeDef MotorControl_CaptureDriverFaultStatus(void);
 
 uint8_t MotorControl_GetDriverFaultStatus(
     DRV8301_FaultStatus *status);
+	
+void MotorControl_GetCurrentTripSnapshot(
+    MotorControl_CurrentTripSnapshot *snapshot);
+
+/* 主循环调用：检查电机是否堵转 */
+void MotorControl_CheckStall(void);
+
+/* 主循环调用：检查实际转速是否超限 */
+void MotorControl_CheckOverspeed(void);
 
 
 #endif

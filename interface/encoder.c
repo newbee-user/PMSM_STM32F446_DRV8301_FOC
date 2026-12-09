@@ -1,6 +1,16 @@
 #include "encoder.h"
 #include "tim.h"
 
+#define ENCODER_COUNTS_PER_REV       4000U
+#define ENCODER_SPEED_PERIOD_MS      10U
+
+static uint32_t speed_last_count = 0U;
+static uint32_t speed_last_tick = 0U;
+
+static volatile int32_t encoder_speed_rpm = 0;
+
+static uint8_t speed_measurement_ready = 0U;
+
 /* 将硬件计数按32位有符号位置解释，并扩展到64位 ,把原始值解释成正负位置*/
 static int64_t Encoder_GetSignedCount(void)
 {
@@ -33,5 +43,94 @@ uint32_t Encoder_GetRawCount(void)
 int32_t Encoder_GetCount(void)
 {
     return (int32_t)Encoder_GetSignedCount();
+}
+
+void Encoder_ResetSpeedMeasurement(void)
+{
+    speed_last_count =
+        Encoder_GetRawCount();
+
+    speed_last_tick =
+        HAL_GetTick();
+
+    encoder_speed_rpm = 0;
+    speed_measurement_ready = 1U;
+}
+
+
+void Encoder_UpdateSpeedMeasurement(void)
+{
+    uint32_t now;
+    uint32_t elapsed;
+    uint32_t current_count;
+
+    int32_t delta_count;
+    int32_t new_speed_rpm;
+    int64_t numerator;
+    int64_t denominator;
+
+    now = HAL_GetTick();
+
+    if (speed_measurement_ready == 0U)
+    {
+        Encoder_ResetSpeedMeasurement();
+        return;
+    }
+
+    elapsed =
+        (uint32_t)(now - speed_last_tick);
+
+    if (elapsed < ENCODER_SPEED_PERIOD_MS)
+    {
+        return;
+    }
+
+    current_count =
+        Encoder_GetRawCount();
+
+    /*
+     * 使用无符号减法后转换为有符号数，
+     * 可以处理TIM2计数器正常的溢出和反向计数。
+     */
+    delta_count =
+        (int32_t)(
+            current_count -
+            speed_last_count);
+
+    /*
+     * rpm =
+     * 计数变化量 × 60000
+     * --------------------
+     * 每圈计数 × 实际间隔ms
+     */
+    numerator =
+        (int64_t)delta_count * 60000LL;
+
+    denominator =
+        (int64_t)ENCODER_COUNTS_PER_REV *
+        (int64_t)elapsed;
+
+    new_speed_rpm =
+        (int32_t)(
+            numerator / denominator);
+
+    /*
+     * 简单一阶滤波：
+     * 新输出 = 75%旧值 + 25%新测量值
+     */
+    encoder_speed_rpm =
+        (int32_t)(
+            ((int64_t)encoder_speed_rpm * 3LL +
+             (int64_t)new_speed_rpm) /
+            4LL);
+
+    speed_last_count = current_count;
+    speed_last_tick = now;
+}
+
+
+int32_t Encoder_GetSpeedRpm(void)
+{
+    return encoder_speed_rpm;
 }
 

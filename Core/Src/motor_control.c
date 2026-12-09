@@ -9,7 +9,6 @@
 #include "main.h"
 
 
-
 /* 24V系统的临时运行电压范围，单位V */
 #define MOTOR_BUS_MIN_VOLTAGE_V    18.0f
 #define MOTOR_BUS_MAX_VOLTAGE_V    28.0f
@@ -29,6 +28,11 @@
 
 #define MOTOR_ALIGNMENT_ONLY    0U
 
+/* 堵转判断参数 */
+#define MOTOR_STALL_MIN_REFERENCE_RPM   300
+#define MOTOR_STALL_MAX_ACTUAL_RPM       50
+#define MOTOR_STALL_TIMEOUT_MS          800U
+
 
 
 //代表：
@@ -36,8 +40,15 @@
 //每10 ms调整一次；
 //每次调整5 rpm；
 //加减速斜率约为500 rpm/s。
-#define MOTOR_TEST_SPEED_LIMIT_RPM    1000
+#define MOTOR_TEST_SPEED_LIMIT_RPM    3000
 #define MOTOR_SPEED_RAMP_PERIOD_MS    10U
+
+
+/* 超速保护参数：当前命令上限1000 rpm，留20%余量 */
+#define MOTOR_OVERSPEED_TRIP_RPM       3300
+#define MOTOR_OVERSPEED_TIMEOUT_MS       100U
+
+
 #define MOTOR_SPEED_RAMP_STEP_RPM     5
 
 #define MOTOR_START_SPEED_RPM    100
@@ -55,6 +66,21 @@ static uint8_t calibration_pending = 0U;
 
 /* 一旦检测到故障就置 1，本阶段仅在系统复位后清零 */
 static volatile uint8_t driver_fault_latched = 0U;
+
+/* 堵转故障锁存 */
+static volatile uint8_t stall_fault_latched = 0U;
+
+/* 堵转计时状态 */
+static uint8_t stall_timer_active = 0U;
+static uint32_t stall_start_tick = 0U;
+
+
+/* 超速故障锁存 */
+static volatile uint8_t overspeed_fault_latched = 0U;
+
+/* 超速持续时间判断 */
+static uint8_t overspeed_timer_active = 0U;
+static uint32_t overspeed_start_tick = 0U;
 
 /* 最近一次DRV8301硬件故障详情 */
 static DRV8301_FaultStatus latest_driver_fault_status;
@@ -87,6 +113,8 @@ static uint32_t last_speed_ramp_tick = 0U;
 /* 正在执行正常减速停机 */
 static volatile uint8_t normal_stop_in_progress = 0U;
 
+ static volatile MotorControl_CurrentTripSnapshot
+    current_trip_snapshot = {0};
 
 
 /*
@@ -256,6 +284,32 @@ HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
     return HAL_OK;
 }
 
+
+static void MotorControl_CaptureCurrentTripSnapshot(void)
+{
+    /*
+     * 必须在MotorControl_Stop()之前调用，
+     * 否则参考速度和运行状态可能已经被清除。
+     */
+    current_trip_snapshot.ia = ACurrent_Sample;
+    current_trip_snapshot.ib = BCurrent_Sample;
+    current_trip_snapshot.ic = CCurrent_Sample;
+
+    current_trip_snapshot.bus_voltage =
+        VBus_Sample;
+
+    current_trip_snapshot.reference_rpm =
+        (int16_t)MotorSpdRef;
+
+    current_trip_snapshot.actual_rpm =
+    (int16_t)Encoder_GetSpeedRpm();
+
+    current_trip_snapshot.model_state =
+        (uint8_t)PMSM_MC_B.Switch;
+
+    current_trip_snapshot.valid = 1U;
+}
+
 /* 由ADC采样中断调用，运行频率约16kHz */
 void MotorADC_InjectedSampleCallback(
     uint16_t raw_u,
@@ -347,17 +401,27 @@ void MotorADC_InjectedSampleCallback(
 
 	/* 任意一相超出当前阶段的允许范围，就锁存故障并停机 */
 	if (!((ACurrent_Sample >= -current_trip_a) &&
-		(ACurrent_Sample <=  current_trip_a) &&
-		(BCurrent_Sample >= -current_trip_a) &&
-		(BCurrent_Sample <=  current_trip_a) &&
-		(CCurrent_Sample >= -current_trip_a) &&
-		(CCurrent_Sample <=  current_trip_a)))
+      (ACurrent_Sample <=  current_trip_a) &&
+      (BCurrent_Sample >= -current_trip_a) &&
+      (BCurrent_Sample <=  current_trip_a) &&
+      (CCurrent_Sample >= -current_trip_a) &&
+      (CCurrent_Sample <=  current_trip_a)))
 	{
+		/*
+		* 只保存第一次过流的数据，防止后续数据覆盖
+		* 最初导致故障的现场。
+		*/
+		if (current_trip_latched == 0U)
+		{
+			MotorControl_CaptureCurrentTripSnapshot();
+		}
+
 		current_trip_latched = 1U;
+
+		/* 保存完成后再关闭控制和PWM */
 		MotorControl_Stop();
 		return;
 	}
-
 
 
 	/*
@@ -548,9 +612,12 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     uint32_t bus_tick;
     float bus_voltage;
     uint8_t bus_received;
+	
+	uint8_t stall_fault;       /* 堵转故障锁存快照 */
     uint8_t fault_latched;
     uint8_t current_trip;       /* 新增：软件过流锁存快照 */
     uint8_t driver_ready;
+	uint8_t overspeed_fault;
 
     /* 取出一组一致的状态快照 */
     primask = __get_PRIMASK();
@@ -561,6 +628,8 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     bus_received = bus_sample_received;
     fault_latched = driver_fault_latched;
     current_trip = current_trip_latched;  /* 新增 */
+	stall_fault = stall_fault_latched;
+	overspeed_fault = overspeed_fault_latched;
     driver_ready = driver_config_ready;
 
     __set_PRIMASK(primask);
@@ -572,11 +641,13 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
      * 3. FAULT引脚当前仍然有效。
      */
     if ((fault_latched != 0U) ||
-        (current_trip != 0U) ||
-        (DRV8301_IsFaultActive() != 0U))
-    {
-        return HAL_ERROR;
-    }
+		(current_trip != 0U) ||
+		(stall_fault != 0U) ||
+		(overspeed_fault != 0U) ||
+		(DRV8301_IsFaultActive() != 0U))
+	{
+		return HAL_ERROR;
+	}
 
     /* 尚未完成真实电流零偏校准 */
     if ((calibration_pending != 0U) ||
@@ -947,7 +1018,7 @@ void MotorControl_GetStatus(
 	
 
     status->actual_rpm =
-        (int16_t)MotorActSpd;
+		(int16_t)Encoder_GetSpeedRpm();
 	
 	status->bus_voltage =
 		latest_bus_voltage;
@@ -961,21 +1032,19 @@ void MotorControl_GetStatus(
     status->pwm_enabled =
         ((TIM1->BDTR & TIM_BDTR_MOE) != 0U)
         ? 1U : 0U;
-	/*
-	* 控制算法已经停止、PWM也已关闭时，
-	* MotorActSpd不再更新，因此对外状态显示为0。
-	*/
-	if ((status->run_requested == 0U) &&
-		(status->pwm_enabled == 0U))
-	{
-		status->actual_rpm = 0;
-	}
+	
 
     status->driver_fault =
         driver_fault_latched;
 
     status->current_trip =
         current_trip_latched;
+		
+	status->stall_fault =
+		stall_fault_latched;
+		
+	status->overspeed_fault =
+		overspeed_fault_latched;
 
     __set_PRIMASK(primask);
 }
@@ -1005,12 +1074,157 @@ HAL_StatusTypeDef MotorControl_ClearFaults(void)
     __disable_irq();
 
     driver_fault_latched = 0U;
-    current_trip_latched = 0U;
+	current_trip_latched = 0U;
+	stall_fault_latched = 0U;
+	overspeed_fault_latched = 0U;
 	driver_fault_status_valid = 0U;
+
+
+	overspeed_timer_active = 0U;
+	overspeed_start_tick = 0U;
+
+	/* 同时复位堵转计时器 */
+	stall_timer_active = 0U;
+	stall_start_tick = 0U;
 
     __set_PRIMASK(primask);
 
     return HAL_OK;
+}
+
+//堵转检查函数
+void MotorControl_CheckStall(void)
+{
+    uint32_t now;
+    int32_t reference_rpm;
+    int32_t actual_rpm;
+
+    reference_rpm =
+        (int32_t)MotorSpdRef;
+
+    actual_rpm =
+        Encoder_GetSpeedRpm();
+
+
+    /*
+     * 只有满足以下条件才检查堵转：
+     * 1. 已经收到运行请求；
+     * 2. 模型已经进入状态5；
+     * 3. TIM1功率输出已经开启。
+     */
+    if ((control_run_requested == 0U) ||
+        (PMSM_MC_B.Switch != 5U) ||
+        ((TIM1->BDTR & TIM_BDTR_MOE) == 0U))
+    {
+        stall_timer_active = 0U;
+        stall_start_tick = 0U;
+        return;
+    }
+
+    /*
+     * 参考速度较大，但实际速度仍接近0。
+     */
+    if (((reference_rpm >=
+          MOTOR_STALL_MIN_REFERENCE_RPM) ||
+         (reference_rpm <=
+          -MOTOR_STALL_MIN_REFERENCE_RPM)) &&
+        ((actual_rpm <=
+          MOTOR_STALL_MAX_ACTUAL_RPM) &&
+         (actual_rpm >=
+          -MOTOR_STALL_MAX_ACTUAL_RPM)))
+    {
+        now = HAL_GetTick();
+
+        /* 第一次满足堵转条件，开始计时 */
+        if (stall_timer_active == 0U)
+        {
+            stall_start_tick = now;
+            stall_timer_active = 1U;
+            return;
+        }
+
+        /* 堵转状态持续时间达到限制 */
+        if ((uint32_t)(now - stall_start_tick) >=
+            MOTOR_STALL_TIMEOUT_MS)
+        {
+            stall_fault_latched = 1U;
+
+            stall_timer_active = 0U;
+            stall_start_tick = 0U;
+
+            /* 堵转属于故障，立即关闭PWM */
+            MotorControl_Stop();
+        }
+    }
+    else
+    {
+        /*
+         * 速度开始正常上升，或者参考速度较小，
+         * 取消本次堵转计时。
+         */
+        stall_timer_active = 0U;
+        stall_start_tick = 0U;
+    }
+}
+
+//增加超速检查函数
+void MotorControl_CheckOverspeed(void)
+{
+    uint32_t now;
+    int32_t actual_rpm;
+
+    actual_rpm =
+        Encoder_GetSpeedRpm();
+
+    /*
+     * 只在正常闭环运行并且PWM开启时检查超速。
+     * 停机后手动旋转不会触发软件超速锁存。
+     */
+    if ((control_run_requested == 0U) ||
+        (PMSM_MC_B.Switch != 5U) ||
+        ((TIM1->BDTR & TIM_BDTR_MOE) == 0U))
+    {
+        overspeed_timer_active = 0U;
+        overspeed_start_tick = 0U;
+        return;
+    }
+
+    /*
+     * 正转超过+1200 rpm或者反转超过-1200 rpm。
+     */
+    if ((actual_rpm >= MOTOR_OVERSPEED_TRIP_RPM) ||
+        (actual_rpm <= -MOTOR_OVERSPEED_TRIP_RPM))
+    {
+        now = HAL_GetTick();
+
+        if (overspeed_timer_active == 0U)
+        {
+            overspeed_start_tick = now;
+            overspeed_timer_active = 1U;
+            return;
+        }
+
+        /*
+         * 连续超速50 ms才锁存，
+         * 避免单次编码器测速跳变导致误停机。
+         */
+        if ((uint32_t)(now - overspeed_start_tick) >=
+            MOTOR_OVERSPEED_TIMEOUT_MS)
+        {
+            overspeed_fault_latched = 1U;
+
+            overspeed_timer_active = 0U;
+            overspeed_start_tick = 0U;
+
+            /* 超速属于故障，立即关闭PWM */
+            MotorControl_Stop();
+        }
+    }
+    else
+    {
+        overspeed_timer_active = 0U;
+        overspeed_start_tick = 0U;
+    }
 }
 
 /*
@@ -1070,4 +1284,39 @@ uint8_t MotorControl_GetDriverFaultStatus(
     __set_PRIMASK(primask);
 
     return valid;
+}
+
+void MotorControl_GetCurrentTripSnapshot(
+    MotorControl_CurrentTripSnapshot *snapshot)
+{
+    uint32_t primask;
+
+    if (snapshot == NULL)
+    {
+        return;
+    }
+
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    snapshot->ia = current_trip_snapshot.ia;
+    snapshot->ib = current_trip_snapshot.ib;
+    snapshot->ic = current_trip_snapshot.ic;
+
+    snapshot->bus_voltage =
+        current_trip_snapshot.bus_voltage;
+
+    snapshot->reference_rpm =
+        current_trip_snapshot.reference_rpm;
+
+    snapshot->actual_rpm =
+        current_trip_snapshot.actual_rpm;
+
+    snapshot->model_state =
+        current_trip_snapshot.model_state;
+
+    snapshot->valid =
+        current_trip_snapshot.valid;
+
+    __set_PRIMASK(primask);
 }

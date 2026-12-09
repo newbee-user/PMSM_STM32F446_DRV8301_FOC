@@ -5,7 +5,7 @@
 #include <string.h>
 
 #define MOTOR_COMMAND_BUFFER_SIZE       32U
-#define MOTOR_COMMAND_SPEED_LIMIT_RPM   1000L
+#define MOTOR_COMMAND_SPEED_LIMIT_RPM   3000L
 
 
 uint8_t MotorCommand_Read(

@@ -175,6 +175,8 @@ if (Encoder_Start() != HAL_OK)
     Error_Handler();
 }
 
+Encoder_ResetSpeedMeasurement();
+
 /* 初始化算法，不执行控制计算 */
 MotorControl_Init();
 
@@ -269,31 +271,19 @@ current_test_negative =
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    static uint32_t last_tick = 0U;
-	static uint32_t bus_updates = 0U;
-    static uint32_t last_count = 0U;
 	static uint32_t last_bus_tick = 0U;
-	static uint16_t bus_raw = 0U;
-	static uint32_t bus_mv = 0U;
 	static HAL_StatusTypeDef bus_status = HAL_ERROR;
 	static uint32_t last_oled_tick = 0U;
 
     uint32_t now;
-    uint32_t elapsed;
-    uint32_t delta;
-    uint32_t sample_hz;
 	MotorCommand_Data serial_command;
-	MotorControl_Status control_status;
 
-    MotorADC_SyncDebug debug;
-	  
-	DRV8301_FaultStatus driver_fault_status;
-    char message[180];
-    int length;
 	
 	 //每一次运行到这里花的tick数，HAL_GetTick 基于 SysTick，默认配置每 1ms 触发一次中断
     now = HAL_GetTick();
-    elapsed = now - last_tick;
+	  
+	  /* 独立计算编码器机械转速 */
+	Encoder_UpdateSpeedMeasurement();
 	  
 	MotorControl_CheckCurrentSampleTimeout(); 
 	/* 主循环每隔约 1 ms 尝试采一次母线电压 */
@@ -311,13 +301,6 @@ current_test_negative =
 		{
 			bus_status = MotorControl_UpdateBusVoltage(new_raw);
 
-			if (bus_status == HAL_OK)
-			{
-				bus_raw = new_raw;
-				bus_updates++;
-				bus_mv = (uint32_t)(
-                MotorADC_BusRawToVoltage(new_raw) * 1000.0f + 0.5f);
-			}
 		}
 	}
 	
@@ -438,150 +421,10 @@ current_test_negative =
 	}
 	#endif
 
-    if (elapsed >= 1000U)//这个if的作用就是为了确认满1s才进行统计一次
-    {
-        MotorADC_GetSyncDebug(&debug);
-		
-		MotorADC_PhaseCurrents phase_currents = {0};
-        HAL_StatusTypeDef current_status;
-
-		current_status = MotorADC_ConvertPhaseCurrents(
-                     debug.ia_raw,
-                     debug.ib_raw,
-                     &phase_currents);
-
-        delta = debug.sample_count - last_count;//1s采样次数
-
-        /* 按实际间隔计算频率，避免串口打印时间影响判断 */
-		/*delta代表大约1000ms内采样次数，elapsed代表约1000ms*/
-        sample_hz = (uint32_t)(
-                        ((uint64_t)delta * 1000U) / elapsed);
-
-        last_tick = now;
-        last_count = debug.sample_count;
-		
-		
-
-		
-		
-		//ST表示本次母线电压读取函数的 HAL 返回状态
-        length = snprintf(
-             message,
-             sizeof(message),
-             "Hz=%lu IA=%u IB=%u BUS=%u mV=%lu ST=%u NR=%lu CAL=%u I_ST=%u\r\n",
-             (unsigned long)sample_hz,
-             (unsigned int)debug.ia_raw,
-             (unsigned int)debug.ib_raw,
-             (unsigned int)bus_raw,
-             (unsigned long)bus_mv,
-             (unsigned int)bus_status,
-             (unsigned long)debug.adc2_not_ready,
-             (unsigned int)MotorADC_CurrentOffsetsReady(),
-             (unsigned int)current_status);
-
-        if ((length > 0) && (length < (int)sizeof(message)))
-        {
-            HAL_UART_Transmit(&huart2,
-                              (uint8_t *)message,
-                              (uint16_t)length,
-                              100U);
-        }
-		length = snprintf(
-             message,
-             sizeof(message),
-             "APP_COUNT=%lu BUS_UPDATES=%lu\r\n",
-             (unsigned long)MotorControl_GetCurrentSampleCount(),
-             (unsigned long)bus_updates);
-
-		bus_updates = 0U;  /* 打印值已写入 message，从这里开始统计下一秒 */
-
-		if ((length > 0) && (length < (int)sizeof(message)))
-		{
-		HAL_UART_Transmit(
-        &huart2,
-        (uint8_t *)message,
-        (uint16_t)length,
-        100U);
-		}
-		
-		MotorControl_GetStatus(&control_status);
-
-		length = snprintf(
-			message,
-			sizeof(message),
-			"MC TGT=%d REF=%d ACT=%d SW=%u RUN=%u MOE=%u DF=%u OC=%u CMD_ST=%u\r\n",
-			(int)control_status.target_rpm,
-			(int)control_status.reference_rpm,
-			(int)control_status.actual_rpm,
-			(unsigned int)control_status.model_state,
-			(unsigned int)control_status.run_requested,
-			(unsigned int)control_status.pwm_enabled,
-			(unsigned int)control_status.driver_fault,
-			(unsigned int)control_status.current_trip,
-			(unsigned int)last_start_status);
-
-		if ((length > 0) &&
-			(length < (int)sizeof(message)))
-		{
-			HAL_UART_Transmit(
-				&huart2,
-				(uint8_t *)message,
-				(uint16_t)length,
-				100U);
-		}
-		/* 只有成功保存过DRV8301故障详情时才打印 */
-		if (MotorControl_GetDriverFaultStatus(
-				&driver_fault_status) != 0U)
-		{
-			length = snprintf(
-				message,
-				sizeof(message),
-				"DRV S1=%03X S2=%03X F=%u GUV=%u PUV=%u "
-				"OTS=%u OTW=%u GOV=%u\r\n",
-				(unsigned int)driver_fault_status.status1,
-				(unsigned int)driver_fault_status.status2,
-				(unsigned int)driver_fault_status.fault,
-				(unsigned int)driver_fault_status.gvdd_uv,
-				(unsigned int)driver_fault_status.pvdd_uv,
-				(unsigned int)driver_fault_status.overtemperature_shutdown,
-				(unsigned int)driver_fault_status.overtemperature_warning,
-				(unsigned int)driver_fault_status.gvdd_ov);
-
-			if ((length > 0) &&
-				(length < (int)sizeof(message)))
-			{
-				HAL_UART_Transmit(
-					&huart2,
-					(uint8_t *)message,
-					(uint16_t)length,
-					100U);
-			}
-
-			length = snprintf(
-				message,
-				sizeof(message),
-				"DRV_OC AH=%u AL=%u BH=%u BL=%u CH=%u CL=%u\r\n",
-				(unsigned int)driver_fault_status.fet_ha_overcurrent,
-				(unsigned int)driver_fault_status.fet_la_overcurrent,
-				(unsigned int)driver_fault_status.fet_hb_overcurrent,
-				(unsigned int)driver_fault_status.fet_lb_overcurrent,
-				(unsigned int)driver_fault_status.fet_hc_overcurrent,
-				(unsigned int)driver_fault_status.fet_lc_overcurrent);
-
-			if ((length > 0) &&
-				(length < (int)sizeof(message)))
-			{
-				HAL_UART_Transmit(
-					&huart2,
-					(uint8_t *)message,
-					(uint16_t)length,
-				100U);
-			}
-		}
-		
-		
-	}
 	MotorControl_UpdateSpeedRamp();
+	/* 根据参考速度和独立编码器速度检查堵转 */
+	MotorControl_CheckStall();
+	MotorControl_CheckOverspeed();
 	
 	 /*
      * 新增：OLED属于低优先级任务，
