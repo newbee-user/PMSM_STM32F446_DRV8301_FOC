@@ -18,16 +18,20 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "adc.h"
+#include "spi.h"
+#include "tim.h"
 #include "usart.h"
 #include "gpio.h"
-#include "tim.h"
-#include "spi.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "motor_pwm_test.h"
+#include <stdio.h>
 #include "drv8301.h"
-
+#include "encoder.h"
+#include "motor_control.h"
+#include "motor_adc.h"
+#include "motor_pwm.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -48,14 +52,31 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-volatile uint8_t g_drv_ready = 0U;
-volatile uint8_t g_drv_fault_latched = 0U;
-volatile uint8_t g_drv_gain_test_passed = 0U;
-volatile uint8_t g_drv_fault_pin_at_trip = 0U;
-volatile uint8_t g_drv_octw_pin_at_trip = 0U;
-DRV8301_Result g_drv_error = DRV_OK;
-DRV8301_Registers g_drv_regs;
+volatile float current_test_zero;
+volatile float current_test_positive;
+volatile float current_test_negative;
+/* 当前驱动板未接，保持为0；实物上电准备时再开启 */
+#define MOTOR_PREP_ENABLE    1U
 
+typedef enum
+{
+    MOTOR_PREP_WAIT_BUS = 0,    /* 等待第一次成功读取母线电压 */
+    MOTOR_PREP_BEGIN_CAL,       /* 驱动已配置，准备发起零偏校准 */
+    MOTOR_PREP_WAIT_CAL,        /* 校准已发起，等待结果 */
+    MOTOR_PREP_READY,           /* 准备完成，等待单独的启动命令 */
+    MOTOR_PREP_FAILED           /* 本次准备失败 */
+} MotorPrepState;
+
+#if MOTOR_PREP_ENABLE
+static MotorPrepState motor_prep_state = MOTOR_PREP_WAIT_BUS;
+/* 0：没有新命令；非零：下一次启动请求的目标转速，单位 rpm */
+static volatile int16_t pending_start_rpm = 0;
+
+static volatile uint8_t pending_stop_request = 0U;
+
+/* 供调试器查看，首次发出启动请求后才代表该次结果 */
+static volatile HAL_StatusTypeDef last_start_status = HAL_ERROR;
+#endif
 
 /* USER CODE END PV */
 
@@ -67,171 +88,6 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void Text(const char *s)
-{
-  uint16_t n = 0U;
-  while (s[n] != '\0') { ++n; }
-  (void)HAL_UART_Transmit(&huart2, (uint8_t *)s, n, 100U);
-}
-
-static void Hex16(uint16_t value)
-{
-  static const char digits[] = "0123456789ABCDEF";
-  uint8_t out[6];
-  out[0] = '0'; out[1] = 'x';
-  out[2] = (uint8_t)digits[(value >> 12) & 15U];
-  out[3] = (uint8_t)digits[(value >> 8) & 15U];
-  out[4] = (uint8_t)digits[(value >> 4) & 15U];
-  out[5] = (uint8_t)digits[value & 15U];
-  (void)HAL_UART_Transmit(&huart2, out, sizeof(out), 100U);
-}
-
-static uint8_t PwmInputsAreOff(void)
-{
-  if ((TIM1->BDTR & TIM_BDTR_MOE) != 0U) { return 0U; }
-  if ((TIM1->CR1 & TIM_CR1_CEN) != 0U) { return 0U; }
-  if ((TIM1->CCER & (TIM_CCER_CCxE_MASK | TIM_CCER_CCxNE_MASK)) != 0U)
-  { return 0U; }
-  if ((GPIOA->IDR & (GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10)) != 0U)
-  { return 0U; }
-  if ((GPIOB->IDR & (GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15)) != 0U)
-  { return 0U; }
-  return 1U;
-}
-
-static uint8_t FaultPresent(const DRV8301_Registers *r)
-{
-  return (uint8_t)((r->status1 != 0U) ||
-                  ((r->status2 & DRV8301_GVDD_OV) != 0U));
-}
-
-static uint8_t ConfigurationMatches(const DRV8301_Registers *r)
-{
-  return (uint8_t)(((r->control1 & 0x003CU) == 0x0010U) &&
-                  (r->control2 == DRV8301_GAIN20));
-}
-
-static void PrintSnapshot(void)
-{
-  static const char * const names[11] = {
-    "FETLC_OC", "FETHC_OC", "FETLB_OC", "FETHB_OC", "FETLA_OC", "FETHA_OC",
-    "OTW", "OTSD", "PVDD_UV", "GVDD_UV", "FAULT_SUMMARY"
-  };
-  uint8_t i;
-  Text("LAST SNAPSHOT valid="); Hex16(g_drv_regs.valid_mask);
-  Text(" S1="); Hex16(g_drv_regs.status1);
-  Text(" S2="); Hex16(g_drv_regs.status2);
-  Text(" C1="); Hex16(g_drv_regs.control1);
-  Text(" C2="); Hex16(g_drv_regs.control2);
-  Text("\r\nLIVE EN=");
-  Text(HAL_GPIO_ReadPin(DRV_EN_GPIO_Port, DRV_EN_Pin) == GPIO_PIN_SET ? "1" : "0");
-  Text(" nFAULT=");
-  Text(HAL_GPIO_ReadPin(DRV_FAULT_GPIO_Port, DRV_FAULT_Pin) == GPIO_PIN_SET ? "1" : "0");
-  Text(" nOCTW=");
-  Text(HAL_GPIO_ReadPin(DRV_OCTW_GPIO_Port, DRV_OCTW_Pin) == GPIO_PIN_SET ? "1" : "0");
-  Text(" MOE="); Text((TIM1->BDTR & TIM_BDTR_MOE) != 0U ? "1" : "0");
-  Text(" READY="); Text(g_drv_ready != 0U ? "1" : "0");
-  Text(" LATCH="); Text(g_drv_fault_latched != 0U ? "1" : "0");
-  Text("\r\n");
-  if ((g_drv_regs.valid_mask & 1U) != 0U)
-  {
-    for (i = 0U; i < 11U; ++i)
-    {
-      if ((g_drv_regs.status1 & (1U << i)) != 0U)
-      { Text("  S1: "); Text(names[i]); Text("\r\n"); }
-    }
-  }
-  if (((g_drv_regs.valid_mask & 2U) != 0U) &&
-      ((g_drv_regs.status2 & DRV8301_GVDD_OV) != 0U))
-  { Text("  S2: GVDD_OV\r\n"); }
-}
-
-static void Trip(const char *reason, DRV8301_Result result)
-{
-  /* Snapshot is captured before disable where possible. No SPI after EN=0. */
-  g_drv_fault_pin_at_trip = (uint8_t)HAL_GPIO_ReadPin(DRV_FAULT_GPIO_Port, DRV_FAULT_Pin);
-  g_drv_octw_pin_at_trip = (uint8_t)HAL_GPIO_ReadPin(DRV_OCTW_GPIO_Port, DRV_OCTW_Pin);
-  MotorPWM_TestStop();
-  g_drv_ready = 0U;
-  g_drv_fault_latched = 1U;
-  g_drv_error = result;
-  Text("LATCHED: "); Text(reason); Text(" transport="); Text(DRV8301_ResultText(result));
-  Text(" last_rx="); Hex16(g_drv_last_rx_frame);
-  Text(" HAL="); Hex16(g_drv_last_hal_status);
-  Text(" captured nFAULT="); Hex16(g_drv_fault_pin_at_trip);
-  Text(" nOCTW="); Hex16(g_drv_octw_pin_at_trip); Text("\r\n");
-  PrintSnapshot();
-  Text("EN_GATE disabled; no automatic retry. Inspect cause before sending e.\r\n");
-}
-
-static void PrepareDriver(void)
-{
-  DRV8301_Result r;
-  g_drv_ready = 0U;
-  g_drv_gain_test_passed = 0U;
-  g_drv_regs.valid_mask = 0U;
-  MotorPWM_TestStop();
-  HAL_GPIO_WritePin(DRV_DC_CAL_GPIO_Port, DRV_DC_CAL_Pin, GPIO_PIN_RESET);
-  HAL_GPIO_WritePin(DRV_CS_GPIO_Port, DRV_CS_Pin, GPIO_PIN_SET);
-  HAL_Delay(2U); /* Full reset: comfortably greater than 20us. */
-  if (PwmInputsAreOff() == 0U)
-  { Trip("PWM_INPUT_INTERLOCK", DRV_OK); return; }
-
-  HAL_GPIO_WritePin(DRV_EN_GPIO_Port, DRV_EN_Pin, GPIO_PIN_SET);
-  HAL_Delay(20U); /* Datasheet SPI/device readiness max 10ms, with margin. */
-  r = DRV8301_ReadAll(&g_drv_regs);
-  if (r != DRV_OK) { Trip("INITIAL_READ", r); return; }
-  if ((FaultPresent(&g_drv_regs) != 0U) ||
-      (HAL_GPIO_ReadPin(DRV_FAULT_GPIO_Port, DRV_FAULT_Pin) == GPIO_PIN_RESET) ||
-      (HAL_GPIO_ReadPin(DRV_OCTW_GPIO_Port, DRV_OCTW_Pin) == GPIO_PIN_RESET))
-  { Trip("INITIAL_DEVICE_STATUS", DRV_OK); return; }
-
-  r = DRV8301_Configure();
-  if (r != DRV_OK) { Trip("CONFIGURE", r); return; }
-  r = DRV8301_TestGainReadback();
-  if (r != DRV_OK) { Trip("GAIN_READBACK_TEST", r); return; }
-  g_drv_gain_test_passed = 1U;
-  r = DRV8301_ReadAll(&g_drv_regs);
-  if (r != DRV_OK) { Trip("FINAL_READ", r); return; }
-  if ((FaultPresent(&g_drv_regs) != 0U) ||
-      (ConfigurationMatches(&g_drv_regs) == 0U) ||
-      (PwmInputsAreOff() == 0U) ||
-      (HAL_GPIO_ReadPin(DRV_FAULT_GPIO_Port, DRV_FAULT_Pin) == GPIO_PIN_RESET) ||
-      (HAL_GPIO_ReadPin(DRV_OCTW_GPIO_Port, DRV_OCTW_Pin) == GPIO_PIN_RESET))
-  { Trip("FINAL_STATUS_OR_INTERLOCK", DRV_OK); return; }
-
-  g_drv_error = DRV_OK;
-  g_drv_fault_latched = 0U;
-  g_drv_ready = 1U;
-  Text("PASS: gain20 -> gain40 -> gain20, each read back.\r\n");
-  Text("READY: 6PWM inputs OFF; gain20; OCP latch; DC_CAL=0.\r\n");
-  PrintSnapshot();
-}
-
-static void ServiceDriver(uint8_t print)
-{
-  DRV8301_Result r;
-  if (g_drv_ready == 0U) { return; }
-  if (PwmInputsAreOff() == 0U)
-  { Trip("PWM_INPUT_INTERLOCK", DRV_OK); return; }
-  if ((HAL_GPIO_ReadPin(DRV_FAULT_GPIO_Port, DRV_FAULT_Pin) == GPIO_PIN_RESET) ||
-      (HAL_GPIO_ReadPin(DRV_OCTW_GPIO_Port, DRV_OCTW_Pin) == GPIO_PIN_RESET))
-  {
-    r = DRV8301_ReadAll(&g_drv_regs);
-    Trip("FAULT_OR_WARNING_PIN", r);
-    return;
-  }
-  if (print != 0U)
-  {
-    r = DRV8301_ReadAll(&g_drv_regs);
-    if (r != DRV_OK) { Trip("PERIODIC_SPI", r); return; }
-    if ((FaultPresent(&g_drv_regs) != 0U) ||
-        (ConfigurationMatches(&g_drv_regs) == 0U))
-    { Trip("STATUS_OR_CONFIGURATION_CHANGED", DRV_OK); return; }
-    PrintSnapshot();
-  }
-}
-
 
 /* USER CODE END 0 */
 
@@ -265,71 +121,319 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART2_UART_Init();
-  MX_TIM1_Init();
   MX_SPI3_Init();
+  MX_TIM1_Init();
+  MX_TIM2_Init();
+  MX_ADC1_Init();
+  MX_ADC2_Init();
   /* USER CODE BEGIN 2 */
-  uint8_t command;
-  uint32_t report_tick;
-  MotorPWM_TestStop();
-  HAL_GPIO_WritePin(DRV_DC_CAL_GPIO_Port, DRV_DC_CAL_Pin, GPIO_PIN_RESET);
-  HAL_GPIO_WritePin(DRV_CS_GPIO_Port, DRV_CS_Pin, GPIO_PIN_SET);
-  Text("STEP3: DRV8301 SPI diagnostics; motor disconnected; PWM OFF.\r\n");
-  Text("e=prepare, r=read, t=gain test, d/0=disable. No PWM-start command.\r\n");
-  Text("Check all six MCU PWM inputs LOW before sending e.\r\n");
-  report_tick = HAL_GetTick();
+ /* 驱动保持关闭 */
+HAL_GPIO_WritePin(EN_GATE_GPIO_Port,
+                  EN_GATE_Pin,
+                  GPIO_PIN_RESET);
+
+HAL_GPIO_WritePin(DC_CAL_GPIO_Port,
+                  DC_CAL_Pin,
+                  GPIO_PIN_RESET);
+
+HAL_GPIO_WritePin(SPI3_NSS_GPIO_Port,
+                  SPI3_NSS_Pin,
+                  GPIO_PIN_SET);
+
+/* TIM1保持停止 */
+CLEAR_BIT(TIM1->BDTR, TIM_BDTR_MOE);
+CLEAR_BIT(TIM1->CR1, TIM_CR1_CEN);
+
+/* 启动编码器 */
+if (Encoder_Start() != HAL_OK)
+{
+    Error_Handler();
+}
+
+/* 初始化算法，不执行控制计算 */
+MotorControl_Init();
+
+
+/* 每次程序启动，真实电流零偏重新标记为未校准 */
+MotorADC_ResetCurrentOffsets();
+
+/* 驱动器继续保持关闭 */
+HAL_GPIO_WritePin(EN_GATE_GPIO_Port,
+                  EN_GATE_Pin,
+                  GPIO_PIN_RESET);
+
+/* 确保TIM1停止，主输出关闭 */
+CLEAR_BIT(TIM1->CR1, TIM_CR1_CEN);//这是计数器的使能位嘛
+
+
+/* 关闭 TIM1 的主输出和互补输出，保留计数器运行 */
+MotorPWM_PrepareChannels();
+
+/* 测试限幅：预期得到90%、50%、10% */
+if (MotorPWM_SetDuty(0.50f, 0.50f, 0.50f) != HAL_OK)
+{
+    Error_Handler();
+}
+
+
+/* 在ADC准备好之前，将预装载参数装入有效寄存器 */
+if (HAL_TIM_GenerateEvent(&htim1,
+                          TIM_EVENTSOURCE_UPDATE) != HAL_OK)
+{
+    Error_Handler();
+}
+__HAL_TIM_SET_COUNTER(&htim1, 0U);
+__HAL_TIM_CLEAR_FLAG(&htim1, TIM_FLAG_UPDATE);
+
+
+
+
+/* 先准备双ADC，等待硬件触发 */
+if (MotorADC_StartInjectedSync() != HAL_OK)
+{
+    Error_Handler();
+}
+
+/* 最后启动TIM1计数，不开启三相PWM输出 */
+if (HAL_TIM_Base_Start(&htim1) != HAL_OK)
+{
+    Error_Handler();
+}
+/* 仅验证数学换算，2048是测试数字，不是真实校准值 */
+current_test_zero =
+    MotorADC_CurrentRawToAmp(2048U, 2048.0f);
+
+current_test_positive =
+    MotorADC_CurrentRawToAmp(2148U, 2048.0f);
+
+current_test_negative =
+    MotorADC_CurrentRawToAmp(1948U, 2048.0f);
+
+///* 启动 U 相主输出和互补输出 */
+//if (HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1) != HAL_OK)
+//{
+//    Error_Handler();
+//}
+//if (HAL_TIMEx_PWMN_Start(&htim1, TIM_CHANNEL_1) != HAL_OK)
+//{
+//    Error_Handler();
+//}
+
+///* 启动 V 相主输出和互补输出 */
+//if (HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_2) != HAL_OK)
+//{
+//    Error_Handler();
+//}
+//if (HAL_TIMEx_PWMN_Start(&htim1, TIM_CHANNEL_2) != HAL_OK)
+//{
+//    Error_Handler();
+//}
+
+///* 启动 W 相主输出和互补输出 */
+//if (HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3) != HAL_OK)
+//{
+//    Error_Handler();
+//}
+//if (HAL_TIMEx_PWMN_Start(&htim1, TIM_CHANNEL_3) != HAL_OK)
+//{
+//    Error_Handler();
+//}
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    ServiceDriver(0U);
-    if (HAL_UART_Receive(&huart2, &command, 1U, 0U) == HAL_OK)
+    static uint32_t last_tick = 0U;
+	static uint32_t bus_updates = 0U;
+    static uint32_t last_count = 0U;
+	static uint32_t last_bus_tick = 0U;
+	static uint16_t bus_raw = 0U;
+	static uint32_t bus_mv = 0U;
+	static HAL_StatusTypeDef bus_status = HAL_ERROR;
+
+    uint32_t now;
+    uint32_t elapsed;
+    uint32_t delta;
+    uint32_t sample_hz;
+
+    MotorADC_SyncDebug debug;
+    char message[120];
+    int length;
+	
+	 //每一次运行到这里花的tick数，HAL_GetTick 基于 SysTick，默认配置每 1ms 触发一次中断
+    now = HAL_GetTick();
+    elapsed = now - last_tick;
+	  
+	MotorControl_CheckCurrentSampleTimeout(); 
+	/* 主循环每隔约 1 ms 尝试采一次母线电压 */
+    if ((now - last_bus_tick) >= 1U)
+	{
+		uint16_t new_raw = 0U;
+
+		last_bus_tick = now;
+		bus_status = MotorADC_ReadBusRaw(&new_raw);
+
+		if (bus_status == HAL_OK)
+		{
+			bus_status = MotorControl_UpdateBusVoltage(new_raw);
+
+			if (bus_status == HAL_OK)
+			{
+				bus_raw = new_raw;
+				bus_updates++;
+				bus_mv = (uint32_t)(
+                MotorADC_BusRawToVoltage(new_raw) * 1000.0f + 0.5f);
+			}
+		}
+	}
+	
+	#if MOTOR_PREP_ENABLE
+	switch (motor_prep_state)
+	{
+		case MOTOR_PREP_WAIT_BUS:
+			/* bus_status 的初始值应为 HAL_ERROR。
+			* 第一次读取并更新母线电压成功后，再准备驱动。 */
+			if (bus_status == HAL_OK)
+			{
+				if (MotorControl_ConfigureDriver() == HAL_OK)
+				{
+					motor_prep_state = MOTOR_PREP_BEGIN_CAL;
+				}
+				else
+				{
+					MotorControl_ShutdownDriver();
+					motor_prep_state = MOTOR_PREP_FAILED;
+				}
+			}
+			break;
+
+		case MOTOR_PREP_BEGIN_CAL:
+			if (MotorControl_BeginCurrentCalibration() == HAL_OK)
+			{
+				motor_prep_state = MOTOR_PREP_WAIT_CAL;
+			}
+			else
+			{
+				MotorControl_ShutdownDriver();
+				motor_prep_state = MOTOR_PREP_FAILED;
+			}
+			break;
+
+		case MOTOR_PREP_WAIT_CAL:
+		{
+			HAL_StatusTypeDef status = MotorControl_PollCurrentCalibration();
+
+			if (status == HAL_OK)
+			{
+				motor_prep_state = MOTOR_PREP_READY;
+			}
+			else if (status != HAL_BUSY)
+			{
+				/* HAL_ERROR 或 HAL_TIMEOUT */
+				MotorControl_ShutdownDriver();
+				motor_prep_state = MOTOR_PREP_FAILED;
+			}
+			break;
+		}
+
+		case MOTOR_PREP_READY:
+		{
+			if (pending_stop_request != 0U)
+			{
+				/* 停止优先，同时丢弃尚未执行的启动命令 */
+				pending_start_rpm = 0;
+				pending_stop_request = 0U;
+				MotorControl_RequestNormalStop();
+			}
+			else
+			{
+				int16_t requested_rpm = pending_start_rpm;
+
+				if (requested_rpm != 0)
+				{
+					pending_start_rpm = 0;
+					last_start_status = MotorControl_RequestSpeed(requested_rpm);
+				}
+			}
+			break;
+		}	
+		case MOTOR_PREP_FAILED:
+		break;
+	}
+	#endif
+
+    if (elapsed >= 1000U)//这个if的作用就是为了确认满1s才进行统计一次
     {
-      if ((command == 'e') || (command == 'E'))
-      {
-        PrepareDriver();
-      }
-      else if ((command == 'd') || (command == 'D') || (command == '0'))
-      {
-        MotorPWM_TestStop();
-        g_drv_ready = 0U;
-        Text("DISABLED: EN=0, MOE=0. Registers below are cached, not live.\r\n");
-        PrintSnapshot();
-      }
-      else if ((command == 'r') || (command == 'R'))
-      {
-        if (g_drv_ready != 0U) { ServiceDriver(1U); }
-        else
+        MotorADC_GetSyncDebug(&debug);
+		
+		MotorADC_PhaseCurrents phase_currents = {0};
+        HAL_StatusTypeDef current_status;
+
+		current_status = MotorADC_ConvertPhaseCurrents(
+                     debug.ia_raw,
+                     debug.ib_raw,
+                     &phase_currents);
+
+        delta = debug.sample_count - last_count;//1s采样次数
+
+        /* 按实际间隔计算频率，避免串口打印时间影响判断 */
+		/*delta代表大约1000ms内采样次数，elapsed代表约1000ms*/
+        sample_hz = (uint32_t)(
+                        ((uint64_t)delta * 1000U) / elapsed);
+
+        last_tick = now;
+        last_count = debug.sample_count;
+		
+		
+
+		
+		
+		//ST表示本次母线电压读取函数的 HAL 返回状态
+        length = snprintf(
+             message,
+             sizeof(message),
+             "Hz=%lu IA=%u IB=%u BUS=%u mV=%lu ST=%u NR=%lu CAL=%u I_ST=%u\r\n",
+             (unsigned long)sample_hz,
+             (unsigned int)debug.ia_raw,
+             (unsigned int)debug.ib_raw,
+             (unsigned int)bus_raw,
+             (unsigned long)bus_mv,
+             (unsigned int)bus_status,
+             (unsigned long)debug.adc2_not_ready,
+             (unsigned int)MotorADC_CurrentOffsetsReady(),
+             (unsigned int)current_status);
+
+        if ((length > 0) && (length < (int)sizeof(message)))
         {
-          Text("DRIVER DISABLED: cached snapshot only; no SPI while EN=0.\r\n");
-          PrintSnapshot();
+            HAL_UART_Transmit(&huart2,
+                              (uint8_t *)message,
+                              (uint16_t)length,
+                              100U);
         }
-      }
-      else if ((command == 't') || (command == 'T'))
-      {
-        if (g_drv_ready != 0U)
-        {
-          DRV8301_Result r = DRV8301_TestGainReadback();
-          if (r != DRV_OK) { Trip("GAIN_READBACK_TEST", r); }
-          else
-          {
-            g_drv_gain_test_passed = 1U;
-            Text("PASS: gain20 -> gain40 -> gain20, each read back.\r\n");
-            ServiceDriver(1U);
-          }
-        }
-        else { Text("Not ready. Inspect hardware before sending e.\r\n"); }
-      }
+		length = snprintf(
+             message,
+             sizeof(message),
+             "APP_COUNT=%lu BUS_UPDATES=%lu\r\n",
+             (unsigned long)MotorControl_GetCurrentSampleCount(),
+             (unsigned long)bus_updates);
+
+		bus_updates = 0U;  /* 打印值已写入 message，从这里开始统计下一秒 */
+
+		if ((length > 0) && (length < (int)sizeof(message)))
+		{
+		HAL_UART_Transmit(
+        &huart2,
+        (uint8_t *)message,
+        (uint16_t)length,
+        100U);
+		}
     }
-    if ((HAL_GetTick() - report_tick) >= 1000U)
-    {
-      report_tick = HAL_GetTick();
-      if (g_drv_ready != 0U) { ServiceDriver(1U); }
-      else { Text("STEP3: PWM OFF; driver disabled; waiting.\r\n"); }
-    }
-    HAL_Delay(1U);
+	MotorControl_UpdateSpeedRamp();
+	
+
     /* USER CODE END WHILE */
+
     /* USER CODE BEGIN 3 */
   }
   /* USER CODE END 3 */
@@ -359,7 +463,7 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLM = 8;
   RCC_OscInitStruct.PLL.PLLN = 336;
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
-  RCC_OscInitStruct.PLL.PLLQ = 7;
+  RCC_OscInitStruct.PLL.PLLQ = 2;
   RCC_OscInitStruct.PLL.PLLR = 2;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
@@ -393,8 +497,6 @@ void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
-  __HAL_TIM_MOE_DISABLE_UNCONDITIONALLY(&htim1);
-  HAL_GPIO_WritePin(DRV_EN_GPIO_Port, DRV_EN_Pin, GPIO_PIN_RESET);
   __disable_irq();
   while (1)
   {

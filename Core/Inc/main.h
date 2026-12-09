@@ -57,17 +57,26 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define DRV_CS_Pin GPIO_PIN_15
-#define DRV_CS_GPIO_Port GPIOA
-#define DRV_EN_Pin GPIO_PIN_8
-#define DRV_EN_GPIO_Port GPIOB
-#define DRV_DC_CAL_Pin GPIO_PIN_9
-#define DRV_DC_CAL_GPIO_Port GPIOB
-
-#define DRV_FAULT_Pin GPIO_PIN_2
-#define DRV_FAULT_GPIO_Port GPIOD
-#define DRV_OCTW_Pin GPIO_PIN_4
-#define DRV_OCTW_GPIO_Port GPIOB
+#define Vbus_AD_Pin GPIO_PIN_0
+#define Vbus_AD_GPIO_Port GPIOC
+#define ADC_IA_Pin GPIO_PIN_1
+#define ADC_IA_GPIO_Port GPIOC
+#define ADC_IB_Pin GPIO_PIN_2
+#define ADC_IB_GPIO_Port GPIOC
+#define A_H1_Pin GPIO_PIN_0
+#define A_H1_GPIO_Port GPIOA
+#define B_H2_Pin GPIO_PIN_1
+#define B_H2_GPIO_Port GPIOA
+#define SPI3_NSS_Pin GPIO_PIN_15
+#define SPI3_NSS_GPIO_Port GPIOA
+#define FAULT_Pin GPIO_PIN_2
+#define FAULT_GPIO_Port GPIOD
+#define OCTW_Pin GPIO_PIN_4
+#define OCTW_GPIO_Port GPIOB
+#define DC_CAL_Pin GPIO_PIN_8
+#define DC_CAL_GPIO_Port GPIOB
+#define EN_GATE_Pin GPIO_PIN_9
+#define EN_GATE_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 

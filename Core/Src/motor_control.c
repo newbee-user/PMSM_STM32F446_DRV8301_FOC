@@ -1,0 +1,907 @@
+#include "motor_control.h"
+#include "encoder.h"
+#include "PMSM_MC.h"
+#include "motor_adc.h"
+
+#include "drv8301.h"
+#include "motor_pwm.h"
+#include <string.h>
+#include "main.h"
+
+
+
+/* 24V系统的临时运行电压范围，单位V */
+#define MOTOR_BUS_MIN_VOLTAGE_V    18.0f
+#define MOTOR_BUS_MAX_VOLTAGE_V    28.0f
+
+#define MOTOR_CAL_TIMEOUT_MS    200U
+/* 软件集成阶段保持为0 */
+#define MOTOR_PWM_OUTPUT_ALLOWED    1U
+
+
+/* 首次空载对齐阶段：相电流瞬时值的临时停机门限，单位 A */
+#define MOTOR_ALIGN_CURRENT_TRIP_A    1.5f   /* 转子对齐阶段 */
+#define MOTOR_RUN_CURRENT_TRIP_A      1.5f   /* 正常运行阶段，暂沿用调试值 */
+
+
+/* 软件调试门限：连续 2 ms 没有收到有效的双ADC采样 */
+#define MOTOR_CURRENT_SAMPLE_TIMEOUT_MS    2U
+
+#define MOTOR_ALIGNMENT_ONLY    0U
+
+
+
+//代表：
+//当前测试最高限制为±1000 rpm；
+//每10 ms调整一次；
+//每次调整5 rpm；
+//加减速斜率约为500 rpm/s。
+#define MOTOR_TEST_SPEED_LIMIT_RPM    1000
+#define MOTOR_SPEED_RAMP_PERIOD_MS    10U
+#define MOTOR_SPEED_RAMP_STEP_RPM     5
+
+#define MOTOR_START_SPEED_RPM    100
+
+
+
+static volatile uint32_t last_current_sample_tick = 0U;
+static volatile uint8_t current_sample_received = 0U;
+
+/* 软件检测到相电流异常后置1，目前复位后清除 */
+static volatile uint8_t current_trip_latched = 0U;
+
+static uint32_t calibration_start_tick = 0U;
+static uint8_t calibration_pending = 0U;
+
+/* 一旦检测到故障就置 1，本阶段仅在系统复位后清零 */
+static volatile uint8_t driver_fault_latched = 0U;
+
+
+/* 应用层收到有效采样的累计次数 */
+static volatile uint32_t current_sample_callback_count = 0U;
+
+/* 保存最近一次读取成功的母线电压，单位V */
+static volatile float latest_bus_voltage = 0.0f;
+
+
+static volatile uint32_t last_bus_success_tick = 0U;//保存最近一次读取成功的毫秒时刻
+static volatile uint8_t bus_sample_received = 0U;//用来区分“上电后还没读到过数据”和“已经成功读到过数据”。
+#define MOTOR_BUS_TIMEOUT_MS  20U
+static volatile uint8_t bus_sample_fresh = 0U;
+
+/* 软件运行请求：0=停止，1=请求运行 */
+static volatile uint8_t control_run_requested = 0U;
+
+/* DRV8301是否已完成配置及读回检查 */
+static volatile uint8_t driver_config_ready = 0U;
+
+static volatile int16_t speed_target_rpm = 0;
+static uint32_t last_speed_ramp_tick = 0U;
+
+/* 正在执行正常减速停机 */
+static volatile uint8_t normal_stop_in_progress = 0U;
+
+
+
+
+
+
+
+
+
+
+/*
+ * 复位当前版本模型的内部状态。
+ * 调用前必须停止控制计算，并关闭功率输出。
+ * 仅用于初始化或后续启动准备，不在每次采样中调用。
+ */
+static void MotorControl_ResetModel(void)
+{
+    /* 清除模型中间信号和历史状态 */
+    memset(&PMSM_MC_B, 0, sizeof(PMSM_MC_B));
+    memset(&PMSM_MC_DW, 0, sizeof(PMSM_MC_DW));
+
+    /* 复位模型时间和错误状态 */
+    PMSM_MC_M->Timing.clockTick0 = 0U;
+    rtmSetErrorStatus(PMSM_MC_M, NULL);
+
+    /* 恢复模型要求的初始值 */
+    PMSM_MC_initialize();
+
+    /* 清除目标转速和上一次计算结果 */
+    MotorSpdRef = 0;
+    MotorActSpd = 0.0f;
+
+    UVoltage_PWM = 0.0f;
+    VVoltage_PWM = 0.0f;
+    WVoltage_PWM = 0.0f;
+    SD_MosCtr = 0U;
+}
+
+/*
+ * 请求启动软件控制流程。
+ * 只允许在主循环中调用，不在中断中调用。
+ * 本函数不使能驱动板，也不打开PWM功率输出。
+ */
+HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
+{
+    uint32_t primask;
+    HAL_StatusTypeDef status;
+	
+
+    /* 零转速不作为启动请求 */
+	if ((speed_rpm == 0) ||
+		(speed_rpm > MOTOR_TEST_SPEED_LIMIT_RPM) ||
+		(speed_rpm < -MOTOR_TEST_SPEED_LIMIT_RPM))
+	{
+		return HAL_ERROR;
+	}
+
+    /* 已有运行请求时，不重复复位模型 */
+    if (control_run_requested != 0U)
+    {
+        return HAL_BUSY;
+    }
+
+    /* 检查故障、零偏和母线条件 */
+    status = MotorControl_CheckStartConditions();
+
+    if (status != HAL_OK)
+    {
+        return status;
+    }
+
+    /* 准备期间保持功率输出关闭 */
+    MotorPWM_DisableOutputs();
+
+    /*
+     * 当前运行请求为0，采样中断不会执行模型step，
+     * 因此可以在主循环中复位模型内部状态。
+     */
+    MotorControl_ResetModel();
+
+    /*
+     * 再次检查，并提交启动请求。
+     * 防止模型复位期间出现故障后，仍然接受启动。
+     */
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    status = MotorControl_CheckStartConditions();
+
+    if (status == HAL_OK)
+    {
+        /*
+		* 启动时先保持零速。
+		* 完成编码器对齐并进入Switch=5后，再逐渐升到目标值。
+		*/
+		/* 保存最终目标转速 */
+		speed_target_rpm = speed_rpm;
+
+		/*
+		* 模型需要非零转速指令才能进入编码器对齐流程。
+		* 启动时先限制在已经验证安全的±100 rpm。
+		*/
+		if (speed_rpm > MOTOR_START_SPEED_RPM)
+		{
+			MotorSpdRef = MOTOR_START_SPEED_RPM;
+		}
+		else if (speed_rpm < -MOTOR_START_SPEED_RPM)
+		{
+			MotorSpdRef = -MOTOR_START_SPEED_RPM;
+		}
+		else
+		{
+			MotorSpdRef = speed_rpm;
+		}
+
+		last_speed_ramp_tick = HAL_GetTick();
+		control_run_requested = 1U;
+		}
+
+    __set_PRIMASK(primask);
+
+    return status;
+}
+
+void MotorControl_Init(void)
+{
+    /* 上电初始化阶段，保持停止 */
+    MotorControl_Stop();
+
+    /* 完整复位模型内部状态 */
+    MotorControl_ResetModel();
+
+    /* 给模型提供当前编码器计数 */
+    Ecode_Cnt = Encoder_GetCount();
+}
+
+void MotorControl_UpdateInputs(void)
+{
+    /* 硬件计数传给模型 */
+    Ecode_Cnt = Encoder_GetCount();
+
+    /*
+     * 后续在这里补充：
+     * ACurrent_Sample
+     * BCurrent_Sample
+     * CCurrent_Sample
+     * VBus_Sample
+     */
+}
+
+/* 将两相ADC原始值转换为三相电流，更新算法输入 */
+HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
+    uint16_t raw_u,
+    uint16_t raw_v)
+{
+    MotorADC_PhaseCurrents currents;
+    HAL_StatusTypeDef status;
+
+    status = MotorADC_ConvertPhaseCurrents(
+                 raw_u,
+                 raw_v,
+                 &currents);
+
+    if (status != HAL_OK)
+    {
+        /* 零偏未准备好等情况下，不更新算法输入 */
+        return status;
+    }
+
+    /* 单位：A，与Simulink算法输入保持一致 */
+    ACurrent_Sample = currents.iu;
+    BCurrent_Sample = currents.iv;
+    CCurrent_Sample = currents.iw;
+
+    return HAL_OK;
+}
+
+/* 由ADC采样中断调用，运行频率约16kHz */
+void MotorADC_InjectedSampleCallback(
+    uint16_t raw_u,
+    uint16_t raw_v)
+{
+	float current_trip_a;
+	uint32_t now;
+    /* 先计数，即使未校准，也能验证回调已进入 */
+    current_sample_callback_count++;
+	now = HAL_GetTick();                /* 读取当前毫秒数 */
+    last_current_sample_tick = now;     /* 记录最近一次有效电流采样的时刻 */
+    current_sample_received = 1U;       /* 标记已经收到过有效采样 */
+	
+	
+	/* 驱动配置完成后，持续监测FAULT并锁存故障 */
+	if ((driver_config_ready != 0U) &&
+		(DRV8301_IsFaultActive() != 0U))
+	{
+		driver_fault_latched = 1U;
+	}
+	if (driver_fault_latched != 0U)
+	{
+		MotorControl_Stop();
+		return;
+	}
+	
+	/* 新增：更新算法使用的编码器计数 */
+    Ecode_Cnt = Encoder_GetCount();
+	
+
+
+	if ((bus_sample_received != 0U) &&
+		((uint32_t)(now - last_bus_success_tick) < MOTOR_BUS_TIMEOUT_MS))
+	{
+		VBus_Sample = latest_bus_voltage;
+		bus_sample_fresh = 1U;
+	}
+	else
+	{
+		bus_sample_fresh = 0U;
+	}
+
+	/* 电流换算失败：关闭功率输出，结束本次处理 */
+	if (MotorControl_UpdatePhaseCurrents(raw_u, raw_v)
+		!= HAL_OK)
+	{
+		MotorControl_Stop();
+		return;
+	}
+
+	/* 母线数据尚未收到或已超时：关闭功率输出 */
+	if (bus_sample_fresh == 0U)
+	{
+		MotorControl_Stop();
+		return;
+	}
+	
+	/* 母线电压超出允许范围，撤销运行请求并关闭输出 */
+	if (!((VBus_Sample >= MOTOR_BUS_MIN_VOLTAGE_V) &&
+		(VBus_Sample <= MOTOR_BUS_MAX_VOLTAGE_V)))
+	{
+		MotorControl_Stop();
+		return;
+	}
+	/* 驱动尚未配置完成，不允许执行控制算法 */
+	if (driver_config_ready == 0U)
+	{
+		MotorControl_Stop();
+		return;
+	}
+	
+	
+	
+	/* 数据正常，但尚未收到运行请求 */
+	if (control_run_requested == 0U)
+	{
+		return;
+	}
+	
+	/* Switch == 5 表示模型已进入正常闭环运行 */
+	if (PMSM_MC_B.Switch == 5U)
+	{
+		current_trip_a = MOTOR_RUN_CURRENT_TRIP_A;
+	}
+	else
+	{
+		current_trip_a = MOTOR_ALIGN_CURRENT_TRIP_A;
+	}
+
+	/* 任意一相超出当前阶段的允许范围，就锁存故障并停机 */
+	if (!((ACurrent_Sample >= -current_trip_a) &&
+		(ACurrent_Sample <=  current_trip_a) &&
+		(BCurrent_Sample >= -current_trip_a) &&
+		(BCurrent_Sample <=  current_trip_a) &&
+		(CCurrent_Sample >= -current_trip_a) &&
+		(CCurrent_Sample <=  current_trip_a)))
+	{
+		current_trip_latched = 1U;
+		MotorControl_Stop();
+		return;
+	}
+
+
+
+	/*
+	* 输入已经在前面更新：
+	* Ecode_Cnt
+	* VBus_Sample
+	* ACurrent_Sample
+	* BCurrent_Sample
+	* CCurrent_Sample
+	*/
+
+	/* 使用本次采样结果，执行一次控制算法 */
+	PMSM_MC_step();
+	/* 新增：模型进入 CalFailed，结束本次启动请求 */
+	if (PMSM_MC_B.Switch == 3U)
+	{
+		MotorControl_Stop();
+		return;
+	}
+	
+//	/* 模型已经完成正常停机，清除应用层运行状态 */
+//	if (PMSM_MC_B.Switch == 4U)
+//	{
+//		MotorControl_Stop();
+//		return;
+//	}
+//	
+//	
+	/*
+	* 首次上电测试只执行编码器对齐。
+	* Switch == 5 表示对齐成功，即将进入正常闭环。
+	*/
+	if ((MOTOR_ALIGNMENT_ONLY != 0U) &&
+		(PMSM_MC_B.Switch == 5U))
+	{
+		MotorControl_Stop();
+		return;
+	}
+	
+
+	/* 模型未允许功率输出：保持 PWM 关闭 */
+	//SD_MosCtr算法输出的功率输出使能信号，不是电机转速
+	if (SD_MosCtr == 0U)
+	{
+		MotorPWM_DisableOutputs();
+		return;
+	}
+
+	/* 将算法计算的三相占空比写入 PWM 比较寄存器 */
+	if (MotorPWM_SetDuty(
+			UVoltage_PWM,
+			VVoltage_PWM,
+			WVoltage_PWM) != HAL_OK)
+	{
+		/* 占空比无效或定时器配置异常，撤销运行请求 */
+		MotorControl_Stop();
+		return;
+	}
+
+	/* 前面的故障、采样、运行请求及SD_MosCtr检查均已通过 */
+	if (MOTOR_PWM_OUTPUT_ALLOWED != 0U)
+	{
+		MotorPWM_RequestOutputs();
+	}
+
+	/*
+	* 本步只更新比较寄存器。
+	* 尚未开启 TIM1 的功率输出。
+	*/
+
+	/*
+	* 算法结果保存在：
+	* UVoltage_PWM
+	* VVoltage_PWM
+	* WVoltage_PWM
+	* SD_MosCtr
+	*
+	* 下一步再处理这些输出。
+	*/
+}
+
+//在 motor_control.c 中增加读取函数
+uint32_t MotorControl_GetCurrentSampleCount(void)
+{
+    return current_sample_callback_count;
+}
+
+
+/* 主循环调用：换算并保存母线电压 */
+HAL_StatusTypeDef MotorControl_UpdateBusVoltage(uint16_t raw)
+{
+    float voltage;
+    uint32_t tick;
+    uint32_t primask;
+
+    if (raw > 4095U)
+    {
+        return HAL_ERROR;
+    }
+
+    voltage = MotorADC_BusRawToVoltage(raw);
+    tick = HAL_GetTick();
+
+    /* 保证采样回调看到的电压和时间属于同一次更新 */
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    latest_bus_voltage = voltage;
+    last_bus_success_tick = tick;
+    bus_sample_received = 1U;
+
+    __set_PRIMASK(primask);
+
+    return HAL_OK;
+}
+
+/* 撤销运行请求，并关闭功率输出 */
+void MotorControl_Stop(void)
+{
+    uint32_t primask = __get_PRIMASK();
+
+    __disable_irq();
+
+    control_run_requested = 0U;
+	speed_target_rpm = 0;
+	MotorSpdRef = 0;
+	normal_stop_in_progress = 0U;
+
+	MotorPWM_DisableOutputs();
+
+    __set_PRIMASK(primask);
+}
+
+/* 请求正常停机：先通过速度斜坡降到0 */
+void MotorControl_RequestNormalStop(void)
+{
+    /* 当前没有运行，不需要处理 */
+    if (control_run_requested == 0U)
+    {
+        return;
+    }
+
+    /*
+     * 已进入正常闭环运行：
+     * 将最终目标改为0，由速度斜坡逐渐减速。
+     */
+    if (PMSM_MC_B.Switch == 5U)
+    {
+		/* 通知速度斜坡逐渐减速到0 */
+        normal_stop_in_progress = 1U;
+        speed_target_rpm = 0;
+    }
+    else
+    {
+        /*
+         * 如果仍在对齐或其他启动阶段，
+         * 无法执行正常减速，直接关闭输出。
+         */
+        MotorControl_Stop();
+    }
+}
+
+/* 结束本次驱动准备，关闭驱动并作废本次配置和零偏 */
+void MotorControl_ShutdownDriver(void)
+{
+    /* 先撤销运行请求，关闭TIM1功率输出 */
+    MotorControl_Stop();
+
+    /* 先作废就绪状态，再拉低EN_GATE。
+     * 这样采样回调不会把主动关闭驱动当成新的运行故障。 */
+    driver_config_ready = 0U;
+    HAL_GPIO_WritePin(EN_GATE_GPIO_Port, EN_GATE_Pin, GPIO_PIN_RESET);
+
+    /* 结束本次校准，作废可能已收集的零偏 */
+    MotorADC_ResetCurrentOffsets();
+    calibration_pending = 0U;
+}
+
+
+/* 检查目前已接入的软件启动条件，不开启输出 */
+//意思就是收到母线采样电压，数据正常，并且完成了零篇校准，也没有故障
+HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
+{
+    uint32_t primask;
+    uint32_t now;
+    uint32_t bus_tick;
+    float bus_voltage;
+    uint8_t bus_received;
+    uint8_t fault_latched;
+	uint8_t driver_ready;
+
+    /* 取出一组一致的状态快照 */
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    bus_voltage = latest_bus_voltage;
+    bus_tick = last_bus_success_tick;
+    bus_received = bus_sample_received;
+    fault_latched = driver_fault_latched;
+	driver_ready = driver_config_ready;
+
+    __set_PRIMASK(primask);
+
+    /* 已锁存故障，或者FAULT引脚当前有效 */
+    if ((fault_latched != 0U) ||
+        (DRV8301_IsFaultActive() != 0U))
+    {
+        return HAL_ERROR;
+    }
+
+    /* 尚未完成真实电流零偏校准 */
+    if ((calibration_pending != 0U) ||
+		(MotorADC_CurrentOffsetsReady() == 0U))
+	{
+		return HAL_ERROR;
+	}
+
+    /* 尚未收到母线采样 */
+    if (bus_received == 0U)
+    {
+        return HAL_ERROR;
+    }
+	
+	
+	uint32_t current_tick = last_current_sample_tick;
+	now = HAL_GetTick();
+
+	if ((current_sample_received == 0U) ||
+		((uint32_t)(now - current_tick) >= MOTOR_CURRENT_SAMPLE_TIMEOUT_MS))
+	{
+		return HAL_ERROR;
+	}
+
+    now = HAL_GetTick();
+
+    /* 母线采样已经超时 */
+    if ((uint32_t)(now - bus_tick) >= MOTOR_BUS_TIMEOUT_MS)
+    {
+        return HAL_ERROR;
+    }
+
+    /* 母线电压不在允许范围内，同时拒绝NaN */
+    if (!((bus_voltage >= MOTOR_BUS_MIN_VOLTAGE_V) &&
+          (bus_voltage <= MOTOR_BUS_MAX_VOLTAGE_V)))
+    {
+        return HAL_ERROR;
+    }
+	/* 驱动配置尚未成功，不接受启动请求 */
+	if (driver_ready == 0U)
+	{
+		return HAL_ERROR;
+	}
+
+    return HAL_OK;
+}
+
+
+/*
+ * 配置驱动芯片。
+ * 仅在主循环或上电准备流程中调用，不在中断中调用。
+ * 调用前应已完成驱动供电、EN_GATE使能和稳定等待。
+ */
+/* 主循环调用：母线供电稳定后，使能并配置DRV8301 */
+HAL_StatusTypeDef MotorControl_ConfigureDriver(void)
+{
+    HAL_StatusTypeDef status;
+
+    /* 运行中，或本次上电已经配置过，拒绝重复配置 */
+    if ((control_run_requested != 0U) || (driver_config_ready != 0U))
+    {
+        return HAL_BUSY;
+    }
+
+    /* 准备驱动期间保持三相PWM输出关闭 */
+    MotorControl_Stop();
+
+    /* 已锁存故障时，禁止使能驱动 */
+    if (driver_fault_latched != 0U)
+    {
+        return HAL_ERROR;
+    }
+
+    /* 先确认已经读到近期的母线电压 */
+    if ((bus_sample_received == 0U) ||
+        ((uint32_t)(HAL_GetTick() - last_bus_success_tick)
+         >= MOTOR_BUS_TIMEOUT_MS))
+    {
+        return HAL_ERROR;
+    }
+
+    if (!((latest_bus_voltage >= MOTOR_BUS_MIN_VOLTAGE_V) &&
+          (latest_bus_voltage <= MOTOR_BUS_MAX_VOLTAGE_V)))
+    {
+        return HAL_ERROR;
+    }
+
+    /* 新一轮驱动配置需要重新采集两相电流零偏 */
+    MotorADC_ResetCurrentOffsets();
+
+    /* 选择正常电流采样模式，使能驱动芯片 */
+    HAL_GPIO_WritePin(DC_CAL_GPIO_Port, DC_CAL_Pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(EN_GATE_GPIO_Port, EN_GATE_Pin, GPIO_PIN_SET);
+
+    /* EN_GATE拉高之后再等待，随后才能进行SPI配置 */
+    HAL_Delay(20U);
+
+    status = DRV8301_Configure();
+
+    /* 芯片已经过了启动等待阶段，此时检查FAULT */
+    if (DRV8301_IsFaultActive() != 0U)
+    {
+        driver_fault_latched = 1U;
+        status = HAL_ERROR;
+    }
+
+    if (status != HAL_OK)
+    {
+        /* 配置或故障检查失败，重新拉低EN_GATE */
+        HAL_GPIO_WritePin(EN_GATE_GPIO_Port, EN_GATE_Pin, GPIO_PIN_RESET);
+        driver_config_ready = 0U;
+        return status;
+    }
+
+    driver_config_ready = 1U;
+    return HAL_OK;
+}
+
+/* 主循环调用：驱动已配置、电机静止且相电流为零时，开始采集零偏 */
+HAL_StatusTypeDef MotorControl_BeginCurrentCalibration(void)
+{
+	HAL_StatusTypeDef status;
+    /* 运行期间不能把实际相电流当成零偏 */
+    if ((control_run_requested != 0U) || (calibration_pending != 0U))
+	{
+		return HAL_BUSY;
+	}
+
+    MotorPWM_DisableOutputs();
+
+    if ((driver_config_ready == 0U) || (driver_fault_latched != 0U))
+    {
+        return HAL_ERROR;
+    }
+
+    if (DRV8301_IsFaultActive() != 0U)
+    {
+        driver_fault_latched = 1U;
+        return HAL_ERROR;
+    }
+
+    /* 打开已有的零偏采集开关，从后续ADC中断开始累加 */
+    status = MotorADC_BeginOffsetCalibration();
+
+	if (status == HAL_OK)
+	{
+		calibration_start_tick = HAL_GetTick();
+		calibration_pending = 1U;
+	}
+
+	return status;
+}
+
+/* motor_control.c：主循环在校准期间调用 */
+HAL_StatusTypeDef MotorControl_PollCurrentCalibration(void)
+{
+    if (calibration_pending == 0U)
+    {
+        return HAL_ERROR;
+    }
+
+    if (DRV8301_IsFaultActive() != 0U)
+    {
+        driver_fault_latched = 1U;
+    }
+
+    /* 即使ADC刚好收满，驱动异常时也要作废本次结果 */
+    if ((driver_fault_latched != 0U) || (driver_config_ready == 0U))
+    {
+        MotorControl_Stop();
+        MotorADC_ResetCurrentOffsets();
+        calibration_pending = 0U;
+        return HAL_ERROR;
+    }
+
+    if ((uint32_t)(HAL_GetTick() - calibration_start_tick)
+        >= MOTOR_CAL_TIMEOUT_MS)
+    {
+        MotorADC_ResetCurrentOffsets();
+        calibration_pending = 0U;
+        return HAL_TIMEOUT;
+    }
+
+    if (MotorADC_CurrentOffsetsReady() == 0U)
+    {
+        return HAL_BUSY;    /* 正在采集，下次主循环再查 */
+    }
+
+    calibration_pending = 0U;
+    return HAL_OK;          /* 两相零偏已保存，本次校准结束 */
+}
+
+/* motor_control.c */
+void MotorControl_CheckCurrentSampleTimeout(void)
+{
+    uint32_t primask;
+
+    if (control_run_requested == 0U)
+    {
+        return;
+    }
+
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    if ((current_sample_received == 0U) ||
+        ((uint32_t)(HAL_GetTick() - last_current_sample_tick)
+         >= MOTOR_CURRENT_SAMPLE_TIMEOUT_MS))
+    {
+        MotorControl_Stop();
+    }
+
+    __set_PRIMASK(primask);
+}
+
+
+//运行中修改目标的函数
+HAL_StatusTypeDef MotorControl_SetSpeedTarget(
+    int16_t target_rpm)
+{
+    if ((target_rpm > MOTOR_TEST_SPEED_LIMIT_RPM) ||
+        (target_rpm < -MOTOR_TEST_SPEED_LIMIT_RPM))
+    {
+        return HAL_ERROR;
+    }
+
+    if (control_run_requested == 0U)
+    {
+        return HAL_ERROR;
+    }
+
+    speed_target_rpm = target_rpm;
+
+    return HAL_OK;
+}
+
+
+//增加速度斜坡函数
+void MotorControl_UpdateSpeedRamp(void)
+{
+    uint32_t now;
+    int16_t current;
+    int16_t target;
+
+    /* 尚未启动或者尚未完成编码器对齐 */
+    if ((control_run_requested == 0U) ||
+        (PMSM_MC_B.Switch != 5U))
+    {
+        return;
+    }
+
+    now = HAL_GetTick();
+
+    if ((uint32_t)(now - last_speed_ramp_tick) <
+        MOTOR_SPEED_RAMP_PERIOD_MS)
+    {
+        return;
+    }
+
+    last_speed_ramp_tick = now;
+
+    current = MotorSpdRef;
+    target = speed_target_rpm;
+
+    if (current < target)
+    {
+        if ((int32_t)target - current <=
+            MOTOR_SPEED_RAMP_STEP_RPM)
+        {
+            current = target;
+        }
+        else
+        {
+            current += MOTOR_SPEED_RAMP_STEP_RPM;
+        }
+    }
+    else if (current > target)
+    {
+        if ((int32_t)current - target <=
+            MOTOR_SPEED_RAMP_STEP_RPM)
+        {
+            current = target;
+        }
+        else
+        {
+            current -= MOTOR_SPEED_RAMP_STEP_RPM;
+        }
+    }
+
+    /* 正转切换到反转时，避免向模型写入0 */
+    if ((MotorSpdRef > 0) &&
+        (target < 0) &&
+        (current <= 0))
+    {
+        current = -1;
+    }
+    /* 反转切换到正转时，避免向模型写入0 */
+    else if ((MotorSpdRef < 0) &&
+             (target > 0) &&
+             (current >= 0))
+    {
+        current = 1;
+    }
+
+    /*
+	* 正常停机过程中，速度斜坡已经降到0，
+	* 不再依赖模型状态4，直接完成最终停机。
+	*/
+	if ((normal_stop_in_progress != 0U) &&
+		(current == 0))
+	{
+		MotorControl_Stop();
+		return;
+	}
+
+	MotorSpdRef = current;
+}
+
+
+//增加统一速度命令接口
+HAL_StatusTypeDef MotorControl_RequestSpeed(
+    int16_t speed_rpm)
+{
+    if (speed_rpm == 0)
+    {
+        return HAL_ERROR;
+    }
+
+    /* 已经运行：只更新目标转速 */
+    if (control_run_requested != 0U)
+    {
+        return MotorControl_SetSpeedTarget(speed_rpm);
+    }
+
+    /* 当前停止：执行完整启动流程 */
+    return MotorControl_RequestStart(speed_rpm);
+}
