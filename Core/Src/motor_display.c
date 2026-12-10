@@ -8,22 +8,22 @@
 #include <stdio.h>
 
 
-/* ÏÂÒ»´ÎÐèÒª¸üÐÂµÄOLEDÐÐ£¬·¶Î§1¡«4 */
+/* ä¸‹ä¸€æ¬¡éœ€è¦æ›´æ–°çš„OLEDè¡Œï¼ŒèŒƒå›´1ï½ž4 */
 static uint8_t next_display_line = 1U;
 /*
- * 0£ºÕý³£Ò³Ãæ
- * 1£ºÈí¼þ¹ýÁ÷Ò³Ãæ
- * 2£ºDRV8301¹ÊÕÏÒ³Ãæ
- * 3£ºµç»ú¶Â×ªÒ³Ãæ
- * 4£ºµç»ú³¬ËÙÒ³Ãæ
+ * 0ï¼šæ­£å¸¸é¡µé¢
+ * 1ï¼šè½¯ä»¶è¿‡æµé¡µé¢
+ * 2ï¼šDRV8301æ•…éšœé¡µé¢
+ * 3ï¼šç”µæœºå µè½¬é¡µé¢
+ * 4ï¼šç”µæœºè¶…é€Ÿé¡µé¢
  */
 static uint8_t last_display_mode = 0xFFU;
 
 
 /*
- * ÏÔÊ¾Ò»ÕûÐÐÎÄ×Ö¡£
- * ²»×ã16¸ö×Ö·ûµÄ²¿·ÖÊ¹ÓÃ¿Õ¸ñ¸²¸Ç£¬
- * ·ÀÖ¹¾ÉµÄ×Ö·û²ÐÁô¡£
+ * æ˜¾ç¤ºä¸€æ•´è¡Œæ–‡å­—ã€‚
+ * ä¸è¶³16ä¸ªå­—ç¬¦çš„éƒ¨åˆ†ä½¿ç”¨ç©ºæ ¼è¦†ç›–ï¼Œ
+ * é˜²æ­¢æ—§çš„å­—ç¬¦æ®‹ç•™ã€‚
  */
 static void MotorDisplay_WriteLine(
     uint8_t Line,
@@ -32,7 +32,7 @@ static void MotorDisplay_WriteLine(
     char Buffer[17];
     uint8_t i;
 
-    /* ÏÈ°ÑÒ»ÕûÐÐÌî³äÎª¿Õ¸ñ */
+    /* å…ˆæŠŠä¸€æ•´è¡Œå¡«å……ä¸ºç©ºæ ¼ */
     for (i = 0U; i < 16U; i++)
     {
         Buffer[i] = ' ';
@@ -40,7 +40,7 @@ static void MotorDisplay_WriteLine(
 
     Buffer[16] = '\0';
 
-    /* ½«ÐÂÄÚÈÝ¸´ÖÆ½ø16×Ö·û»º³åÇø */
+    /* å°†æ–°å†…å®¹å¤åˆ¶è¿›16å­—ç¬¦ç¼“å†²åŒº */
     for (i = 0U;
          (i < 16U) && (Text[i] != '\0');
          i++)
@@ -52,7 +52,7 @@ static void MotorDisplay_WriteLine(
 }
 
 
-//¹ÊÕÏÎÄ×Ö×ª»»º¯Êý
+//æ•…éšœæ–‡å­—è½¬æ¢å‡½æ•°
 static const char *MotorDisplay_GetDriverFaultText(
     const DRV8301_FaultStatus *Fault)
 {
@@ -124,8 +124,8 @@ void MotorDisplay_Init(void)
 
 
 /*
- * Ã¿´Îµ÷ÓÃÖ»¸üÐÂÒ»ÐÐ¡£
- * Á¬Ðøµ÷ÓÃ4´ÎºóÍê³ÉÕûÆÁ¸üÐÂ¡£
+ * æ¯æ¬¡è°ƒç”¨åªæ›´æ–°ä¸€è¡Œã€‚
+ * è¿žç»­è°ƒç”¨4æ¬¡åŽå®Œæˆæ•´å±æ›´æ–°ã€‚
  */
 void MotorDisplay_Update(void)
 {
@@ -143,17 +143,17 @@ void MotorDisplay_Update(void)
         Status.bus_voltage * 1000.0f + 0.5f);
 
     /*
-     * Çý¶¯Ð¾Æ¬¹ÊÕÏÓÅÏÈ¼¶×î¸ß£¬
-     * Èí¼þµçÁ÷±£»¤Æä´Î¡£
+     * é©±åŠ¨èŠ¯ç‰‡æ•…éšœä¼˜å…ˆçº§æœ€é«˜ï¼Œ
+     * è½¯ä»¶ç”µæµä¿æŠ¤å…¶æ¬¡ã€‚
      */
     if (Status.driver_fault != 0U)
 	{
-		/* DRV8301Ó²¼þ¹ÊÕÏ */
+		/* DRV8301ç¡¬ä»¶æ•…éšœ */
 		DisplayMode = 2U;
 	}
 	else if (Status.current_trip != 0U)
 	{
-		/* Èí¼þ¹ýÁ÷¹ÊÕÏ */
+		/* è½¯ä»¶è¿‡æµæ•…éšœ */
 		DisplayMode = 1U;
 	}
 	else if (Status.overspeed_fault != 0U)
@@ -163,18 +163,18 @@ void MotorDisplay_Update(void)
 	
 	else if (Status.stall_fault != 0U)
 	{
-		/* µç»ú¶Â×ª¹ÊÕÏ */
+		/* ç”µæœºå µè½¬æ•…éšœ */
 		DisplayMode = 3U;
 	}
 	else
 	{
-		/* Õý³£ÏÔÊ¾ */
+		/* æ­£å¸¸æ˜¾ç¤º */
 		DisplayMode = 0U;
 	}
 
     /*
-     * Ò³ÃæÀàÐÍ·¢Éú±ä»¯Ê±£¬
-     * ´ÓµÚÒ»ÐÐ¿ªÊ¼Ë¢ÐÂÐÂÒ³Ãæ¡£
+     * é¡µé¢ç±»åž‹å‘ç”Ÿå˜åŒ–æ—¶ï¼Œ
+     * ä»Žç¬¬ä¸€è¡Œå¼€å§‹åˆ·æ–°æ–°é¡µé¢ã€‚
      */
     if (DisplayMode != last_display_mode)
     {
@@ -184,7 +184,7 @@ void MotorDisplay_Update(void)
 
     if (DisplayMode == 2U)
     {
-        /* DRV8301Ó²¼þ¹ÊÕÏÒ³Ãæ */
+        /* DRV8301ç¡¬ä»¶æ•…éšœé¡µé¢ */
         DriverStatusValid =
             MotorControl_GetDriverFaultStatus(
                 &DriverFault);
@@ -244,7 +244,7 @@ void MotorDisplay_Update(void)
     }
     else if (DisplayMode == 1U)
     {
-        /* Èí¼þ¹ýÁ÷¹ÊÕÏÒ³Ãæ */
+        /* è½¯ä»¶è¿‡æµæ•…éšœé¡µé¢ */
         switch (next_display_line)
         {
             case 1U:
@@ -281,7 +281,7 @@ void MotorDisplay_Update(void)
     }
 	else if (DisplayMode == 3U)
 	{
-		/* µç»ú¶Â×ª¹ÊÕÏÒ³Ãæ */
+		/* ç”µæœºå µè½¬æ•…éšœé¡µé¢ */
 		switch (next_display_line)
 		{
 			case 1U:
@@ -316,7 +316,7 @@ void MotorDisplay_Update(void)
 	}
 	else if (DisplayMode == 4U)
 	{
-		/* µç»ú³¬ËÙ¹ÊÕÏÒ³Ãæ */
+		/* ç”µæœºè¶…é€Ÿæ•…éšœé¡µé¢ */
 		switch (next_display_line)
 		{
 			case 1U:
@@ -351,7 +351,7 @@ void MotorDisplay_Update(void)
 	}
     else
     {
-        /* Õý³£ÔËÐÐÒ³Ãæ */
+        /* æ­£å¸¸è¿è¡Œé¡µé¢ */
         switch (next_display_line)
         {
             case 1U:

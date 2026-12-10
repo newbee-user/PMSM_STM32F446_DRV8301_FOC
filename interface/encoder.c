@@ -12,12 +12,12 @@ static volatile int32_t encoder_speed_rpm = 0;
 static uint8_t speed_measurement_ready = 0U;
 
 /*
- * »úĞµÎ»ÖÃÈí¼şÁãµã¡£
- * ±£´æÉèÖÃÁãµãÊ±µÄTIM2Ô­Ê¼¼ÆÊı¡£
+ * æœºæ¢°ä½ç½®è½¯ä»¶é›¶ç‚¹ã€‚
+ * ä¿å­˜è®¾ç½®é›¶ç‚¹æ—¶çš„TIM2åŸå§‹è®¡æ•°ã€‚
  */
 static uint32_t position_zero_raw_count = 0U;
 
-/* ½«Ó²¼ş¼ÆÊı°´32Î»ÓĞ·ûºÅÎ»ÖÃ½âÊÍ£¬²¢À©Õ¹µ½64Î» ,°ÑÔ­Ê¼Öµ½âÊÍ³ÉÕı¸ºÎ»ÖÃ*/
+/* å°†ç¡¬ä»¶è®¡æ•°æŒ‰32ä½æœ‰ç¬¦å·ä½ç½®è§£é‡Šï¼Œå¹¶æ‰©å±•åˆ°64ä½ ,æŠŠåŸå§‹å€¼è§£é‡Šæˆæ­£è´Ÿä½ç½®*/
 static int64_t Encoder_GetSignedCount(void)
 {
     uint32_t raw = Encoder_GetRawCount();
@@ -32,20 +32,20 @@ static int64_t Encoder_GetSignedCount(void)
 
 HAL_StatusTypeDef Encoder_Start(void)
 {
-    /* ½öÔÚ¿ªÊ¼²âÊÔÊ±ÇåÁã£¬²»ÒªÔËĞĞÖĞ·´¸´µ÷ÓÃ */
+    /* ä»…åœ¨å¼€å§‹æµ‹è¯•æ—¶æ¸…é›¶ï¼Œä¸è¦è¿è¡Œä¸­åå¤è°ƒç”¨ */
     __HAL_TIM_SET_COUNTER(&htim2, 0U);
 
     return HAL_TIM_Encoder_Start(&htim2, TIM_CHANNEL_ALL);
 }
 
 
-//¶ÁÈ¡Ó²¼şÔ­Ê¼Öµ,Ö±½Ó¶ÁÈ¡ TIM2 µÄ CNT,·µ»ØÀàĞÍÊÇ uint32_t
+//è¯»å–ç¡¬ä»¶åŸå§‹å€¼,ç›´æ¥è¯»å– TIM2 çš„ CNT,è¿”å›ç±»å‹æ˜¯ uint32_t
 uint32_t Encoder_GetRawCount(void)
 {
     return __HAL_TIM_GET_COUNTER(&htim2);
 }
 
-/* Ìá¹©¸øSimulinkÄ£ĞÍµÄÓĞ·ûºÅÀÛ¼Æ¼ÆÊı */
+/* æä¾›ç»™Simulinkæ¨¡å‹çš„æœ‰ç¬¦å·ç´¯è®¡è®¡æ•° */
 int32_t Encoder_GetCount(void)
 {
     return (int32_t)Encoder_GetSignedCount();
@@ -95,8 +95,8 @@ void Encoder_UpdateSpeedMeasurement(void)
         Encoder_GetRawCount();
 
     /*
-     * Ê¹ÓÃÎŞ·ûºÅ¼õ·¨ºó×ª»»ÎªÓĞ·ûºÅÊı£¬
-     * ¿ÉÒÔ´¦ÀíTIM2¼ÆÊıÆ÷Õı³£µÄÒç³öºÍ·´Ïò¼ÆÊı¡£
+     * ä½¿ç”¨æ— ç¬¦å·å‡æ³•åè½¬æ¢ä¸ºæœ‰ç¬¦å·æ•°ï¼Œ
+     * å¯ä»¥å¤„ç†TIM2è®¡æ•°å™¨æ­£å¸¸çš„æº¢å‡ºå’Œåå‘è®¡æ•°ã€‚
      */
     delta_count =
         (int32_t)(
@@ -105,9 +105,9 @@ void Encoder_UpdateSpeedMeasurement(void)
 
     /*
      * rpm =
-     * ¼ÆÊı±ä»¯Á¿ ¡Á 60000
+     * è®¡æ•°å˜åŒ–é‡ Ã— 60000
      * --------------------
-     * Ã¿È¦¼ÆÊı ¡Á Êµ¼Ê¼ä¸ôms
+     * æ¯åœˆè®¡æ•° Ã— å®é™…é—´éš”ms
      */
     numerator =
         (int64_t)delta_count * 60000LL;
@@ -121,8 +121,8 @@ void Encoder_UpdateSpeedMeasurement(void)
             numerator / denominator);
 
     /*
-     * ¼òµ¥Ò»½×ÂË²¨£º
-     * ĞÂÊä³ö = 75%¾ÉÖµ + 25%ĞÂ²âÁ¿Öµ
+     * ç®€å•ä¸€é˜¶æ»¤æ³¢ï¼š
+     * æ–°è¾“å‡º = 75%æ—§å€¼ + 25%æ–°æµ‹é‡å€¼
      */
     encoder_speed_rpm =
         (int32_t)(
@@ -152,20 +152,32 @@ float Encoder_GetMechanicalPositionDeg(void)
 }
 float Encoder_GetSingleTurnAngleDeg(void)
 {
-    int32_t count;
+    int32_t relative_count;
     int32_t single_turn_count;
 
-    count = Encoder_GetRelativePositionCount();
+    relative_count =
+        Encoder_GetRelativePositionCount();
 
     /*
-     * Ö»±£Áôµ±Ç°»úĞµÈ¦ÄÚµÄ¼ÆÊı¡£
+     * åªä¿ç•™å½“å‰æœºæ¢°åœˆå†…çš„è®¡æ•°ã€‚
+     *
+     * æ­£è½¬è¶…è¿‡ä¸€åœˆåé‡æ–°å›åˆ°0ï½3999ï¼›
+     * åè½¬æ—¶å¯èƒ½æš‚æ—¶å¾—åˆ°è´Ÿä½™æ•°ã€‚
      */
     single_turn_count =
-        count % (int32_t)ENCODER_COUNTS_PER_REV;
+        relative_count %
+        (int32_t)ENCODER_COUNTS_PER_REV;
 
     /*
-     * CÓïÑÔ¸ºÊıÈ¡Óà¿ÉÄÜµÃµ½¸ºÖµ£¬
-     * ½«Æäµ÷Õûµ½0¡«3999¡£
+     * Cè¯­è¨€ä¸­çš„è´Ÿæ•°å–ä½™å¯èƒ½å¾—åˆ°è´Ÿå€¼ã€‚
+     *
+     * ä¾‹å¦‚ï¼š
+     * -1000 % 4000 = -1000
+     *
+     * åŠ ä¸Š4000ä»¥åï¼š
+     * -1000 + 4000 = 3000
+     *
+     * å¯¹åº”å•åœˆè§’åº¦270Â°ã€‚
      */
     if (single_turn_count < 0)
     {
@@ -173,14 +185,21 @@ float Encoder_GetSingleTurnAngleDeg(void)
             (int32_t)ENCODER_COUNTS_PER_REV;
     }
 
-    return ((float)single_turn_count * 360.0f) /
+    /*
+     * å°†0ï½3999è®¡æ•°è½¬æ¢æˆ0ï½360Â°ã€‚
+     *
+     * å®é™…è¿”å›èŒƒå›´ä¸ºï¼š
+     * 0Â° â‰¤ angle < 360Â°
+     */
+    return ((float)single_turn_count *
+            360.0f) /
            (float)ENCODER_COUNTS_PER_REV;
 }
 void Encoder_SetMechanicalZero(void)
 {
     /*
-     * Ö»±£´æµ±Ç°¼ÆÊı£¬²»ĞŞ¸ÄTIM2->CNT£¬
-     * Òò´Ë²»»áÓ°ÏìSimulinkÖĞµÄFOCµç½Ç¶È¡£
+     * åªä¿å­˜å½“å‰è®¡æ•°ï¼Œä¸ä¿®æ”¹TIM2->CNTï¼Œ
+     * å› æ­¤ä¸ä¼šå½±å“Simulinkä¸­çš„FOCç”µè§’åº¦ã€‚
      */
     position_zero_raw_count =
         Encoder_GetRawCount();
@@ -193,8 +212,8 @@ int32_t Encoder_GetRelativePositionCount(void)
         Encoder_GetRawCount();
 
     /*
-     * ÏÈ½øĞĞÎŞ·ûºÅ¼õ·¨£¬ÔÙ×ª»»ÎªÓĞ·ûºÅÊı£¬
-     * ¿ÉÒÔÕı³£´¦ÀíTIM2µÄ32Î»¼ÆÊıÆ÷»ØÈÆ¡£
+     * å…ˆè¿›è¡Œæ— ç¬¦å·å‡æ³•ï¼Œå†è½¬æ¢ä¸ºæœ‰ç¬¦å·æ•°ï¼Œ
+     * å¯ä»¥æ­£å¸¸å¤„ç†TIM2çš„32ä½è®¡æ•°å™¨å›ç»•ã€‚
      */
     return (int32_t)(
         current_raw_count -

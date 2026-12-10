@@ -3,22 +3,22 @@
 
 #include <stdint.h>
 
-/* ��ʼ��OLED���Դ� */
+/* 初始化OLED和显存 */
 void OLED_Init(void);
 
-/* OLED�Ƿ��ʼ���ɹ� */
+/* OLED是否初始化成功 */
 uint8_t OLED_IsAvailable(void);
 
-/* ����Դ棬������������I2Cͨ�� */
+/* 清除显存，不会立即进行I2C通信 */
 void OLED_Clear(void);
 
-/* ���Դ���д���ַ� */
+/* 在显存中写入字符 */
 void OLED_ShowChar(
     uint8_t Line,
     uint8_t Column,
     char Char);
 
-/* ���Դ���д���ַ��� */
+/* 在显存中写入字符串 */
 void OLED_ShowString(
     uint8_t Line,
     uint8_t Column,
@@ -49,8 +49,8 @@ void OLED_ShowBinNum(
     uint8_t Length);
 
 /*
- * ÿ�����ͨ��I2Cˢ��һҳ��
- * ��Ҫ����ѭ���г������á�
+ * 每次最多通过I2C刷新一页。
+ * 需要在主循环中持续调用。
  */
 void OLED_RefreshStep(void);
 

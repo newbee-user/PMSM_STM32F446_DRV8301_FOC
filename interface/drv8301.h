@@ -5,7 +5,7 @@
 
 
 
-/* µçÁ÷²ÉÑù·Å´óÆ÷ÔöÒæ±àÂë */
+/* ç”µæµé‡‡æ ·æ”¾å¤§å™¨å¢ç›Šç¼–ç  */
 typedef enum
 {
     DRV8301_GAIN_10 = 0U,
@@ -15,7 +15,7 @@ typedef enum
 } DRV8301_Gain;
 
 
-/* ¼Ä´æÆ÷µØÖ· */
+/* å¯„å­˜å™¨åœ°å€ */
 #define DRV8301_REG_STATUS1    0x00U
 #define DRV8301_REG_STATUS2    0x01U
 #define DRV8301_REG_CONTROL1   0x02U
@@ -28,26 +28,26 @@ typedef enum
 
 typedef struct
 {
-    /* SPI¶ÁÈ¡µ½µÄÔ­Ê¼¼Ä´æÆ÷Öµ */
+    /* SPIè¯»å–åˆ°çš„åŸå§‹å¯„å­˜å™¨å€¼ */
     uint16_t status1;
     uint16_t status2;
 
     /* Status Register 1 */
-    uint8_t fault;					 //×Ü¹ÊÕÏ
+    uint8_t fault;					 //æ€»æ•…éšœ
     uint8_t gvdd_uv;
-    uint8_t pvdd_uv;                 //Ç·Ñ¹
-    uint8_t overtemperature_shutdown;//¹ıÎÂ¹Ø¶Ï
-    uint8_t overtemperature_warning; //¹ıÎÂ¾¯¸æ
+    uint8_t pvdd_uv;                 //æ¬ å‹
+    uint8_t overtemperature_shutdown;//è¿‡æ¸©å…³æ–­
+    uint8_t overtemperature_warning; //è¿‡æ¸©è­¦å‘Š
 
-    uint8_t fet_ha_overcurrent;      //ÉÏÇÅ±Û MOS
-    uint8_t fet_la_overcurrent;      //ÏÂÇÅ±Û MOS
+    uint8_t fet_ha_overcurrent;      //ä¸Šæ¡¥è‡‚ MOS
+    uint8_t fet_la_overcurrent;      //ä¸‹æ¡¥è‡‚ MOS
     uint8_t fet_hb_overcurrent;
     uint8_t fet_lb_overcurrent;
     uint8_t fet_hc_overcurrent;
     uint8_t fet_lc_overcurrent;
 
     /* Status Register 2 */
-    uint8_t gvdd_ov;                 //¹ıÑ¹
+    uint8_t gvdd_ov;                 //è¿‡å‹
     uint8_t device_id;
 } DRV8301_FaultStatus;
 
@@ -60,7 +60,7 @@ HAL_StatusTypeDef DRV8301_WriteRegister(uint8_t address,
 HAL_StatusTypeDef DRV8301_SetGain(DRV8301_Gain gain);
 
 HAL_StatusTypeDef DRV8301_SetPWM6(void);
-/* »ù´¡ÅäÖÃ£ºÁùÂ·PWMÊäÈë¡¢20±¶²ÉÑùÔöÒæ */
+/* åŸºç¡€é…ç½®ï¼šå…­è·¯PWMè¾“å…¥ã€20å€é‡‡æ ·å¢ç›Š */
 HAL_StatusTypeDef DRV8301_Configure(void);
 
 /* drv8301.h */

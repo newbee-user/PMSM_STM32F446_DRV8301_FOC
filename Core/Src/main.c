@@ -61,30 +61,59 @@ volatile float current_test_zero;
 volatile float current_test_positive;
 volatile float current_test_negative;
 
-/* ��ǰ������δ�ӣ�����Ϊ0��ʵ���ϵ�׼��ʱ�ٿ��� */
+/* 当前驱动板未接，保持为0；实物上电准备时再开启 */
 #define MOTOR_PREP_ENABLE    1U
 
 typedef enum
 {
-    MOTOR_PREP_WAIT_BUS = 0,    /* �ȴ���һ�γɹ���ȡĸ�ߵ�ѹ */
-    MOTOR_PREP_BEGIN_CAL,       /* ���������ã�׼��������ƫУ׼ */
-    MOTOR_PREP_WAIT_CAL,        /* У׼�ѷ��𣬵ȴ���� */
-    MOTOR_PREP_READY,           /* ׼����ɣ��ȴ��������������� */
-    MOTOR_PREP_FAILED           /* ����׼��ʧ�� */
+    MOTOR_PREP_WAIT_BUS = 0,    /* 等待第一次成功读取母线电压 */
+    MOTOR_PREP_BEGIN_CAL,       /* 驱动已配置，准备发起零偏校准 */
+    MOTOR_PREP_WAIT_CAL,        /* 校准已发起，等待结果 */
+    MOTOR_PREP_READY,           /* 准备完成，等待单独的启动命令 */
+    MOTOR_PREP_FAILED           /* 本次准备失败 */
 } MotorPrepState;
 
 #if MOTOR_PREP_ENABLE
 static MotorPrepState motor_prep_state = MOTOR_PREP_WAIT_BUS;
-/* 0��û����������㣺��һ�����������Ŀ��ת�٣���λ rpm */
+/* 0：没有新命令；非零：下一次启动请求的目标转速，单位 rpm */
 static volatile int16_t pending_start_rpm = 0;
 
 static volatile uint8_t pending_stop_request = 0U;
 static volatile uint8_t pending_fault_clear_request = 0U;
 
+
+/* 收到ZERO命令后置1 */
+static volatile uint8_t pending_zero_request = 0U;
+
+/* 记录最近一次ZERO命令的执行结果，方便Watch观察 */
+static volatile HAL_StatusTypeDef last_zero_status =
+    HAL_ERROR;
+
 static volatile HAL_StatusTypeDef last_fault_clear_status = HAL_ERROR;
 
-/* ���������鿴���״η������������Ŵ����ôν�� */
+/* 供调试器查看，首次发出启动请求后才代表该次结果 */
 static volatile HAL_StatusTypeDef last_start_status = HAL_ERROR;
+/*
+ * 用于读取一组一致的电机状态，
+ * 判断ZERO命令执行时电机是否真正停止。
+ */
+static MotorControl_Status control_status;
+
+/* 是否存在尚未处理的位置命令 */
+static volatile uint8_t pending_position_request = 0U;
+
+/* 尚未处理的目标机械位置，单位：度 */
+static volatile int32_t pending_position_deg = 0;
+
+/* 成功ZERO后允许位置命令；成功执行速度命令后失效 */
+static uint8_t position_zero_valid = 0U;
+
+/* 判断转子是否停稳：编码器计数连续200 ms没有变化 */
+#define MOTOR_ZERO_STILL_TIME_MS  200U
+
+static uint8_t zero_still_tracking = 0U;
+static uint32_t zero_last_count = 0U;
+static uint32_t zero_still_since = 0U;
 #endif
 
 /* USER CODE END PV */
@@ -139,7 +168,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   
   
-/* ��ʼ��OLED����ʾͨ�Ų�����Ϣ */
+/* 初始化OLED并显示通信测试信息 */
 MotorDisplay_Init();
 
 //OLED_ShowString(1U, 1U, "OLED OK");
@@ -152,7 +181,7 @@ MotorDisplay_Init();
 {
     Error_Handler();
 }
- /* �������ֹر� */
+ /* 驱动保持关闭 */
 HAL_GPIO_WritePin(EN_GATE_GPIO_Port,
                   EN_GATE_Pin,
                   GPIO_PIN_RESET);
@@ -165,48 +194,48 @@ HAL_GPIO_WritePin(SPI3_NSS_GPIO_Port,
                   SPI3_NSS_Pin,
                   GPIO_PIN_SET);
 
-/* TIM1����ֹͣ */
+/* TIM1保持停止 */
 CLEAR_BIT(TIM1->BDTR, TIM_BDTR_MOE);
 CLEAR_BIT(TIM1->CR1, TIM_CR1_CEN);
 
-/* ���������� */
+/* 启动编码器 */
 if (Encoder_Start() != HAL_OK)
 {
     Error_Handler();
 }
 
-/* ��ʱ���ϵ�λ����Ϊ��е0�� */
+/* 暂时以上电位置作为机械0° */
 Encoder_SetMechanicalZero();
 
 Encoder_ResetSpeedMeasurement();
 
-/* ��ʼ���㷨����ִ�п��Ƽ��� */
+/* 初始化算法，不执行控制计算 */
 MotorControl_Init();
 
 
-/* ÿ�γ�����������ʵ������ƫ���±��ΪδУ׼ */
+/* 每次程序启动，真实电流零偏重新标记为未校准 */
 MotorADC_ResetCurrentOffsets();
 
-/* �������������ֹر� */
+/* 驱动器继续保持关闭 */
 HAL_GPIO_WritePin(EN_GATE_GPIO_Port,
                   EN_GATE_Pin,
                   GPIO_PIN_RESET);
 
-/* ȷ��TIM1ֹͣ��������ر� */
-CLEAR_BIT(TIM1->CR1, TIM_CR1_CEN);//���Ǽ�������ʹ��λ��
+/* 确保TIM1停止，主输出关闭 */
+CLEAR_BIT(TIM1->CR1, TIM_CR1_CEN);//这是计数器的使能位嘛
 
 
-/* �ر� TIM1 ��������ͻ���������������������� */
+/* 关闭 TIM1 的主输出和互补输出，保留计数器运行 */
 MotorPWM_PrepareChannels();
 
-/* �����޷���Ԥ�ڵõ�90%��50%��10% */
+/* 测试限幅：预期得到90%、50%、10% */
 if (MotorPWM_SetDuty(0.50f, 0.50f, 0.50f) != HAL_OK)
 {
     Error_Handler();
 }
 
 
-/* ��ADC׼����֮ǰ����Ԥװ�ز���װ����Ч�Ĵ��� */
+/* 在ADC准备好之前，将预装载参数装入有效寄存器 */
 if (HAL_TIM_GenerateEvent(&htim1,
                           TIM_EVENTSOURCE_UPDATE) != HAL_OK)
 {
@@ -218,18 +247,18 @@ __HAL_TIM_CLEAR_FLAG(&htim1, TIM_FLAG_UPDATE);
 
 
 
-/* ��׼��˫ADC���ȴ�Ӳ������ */
+/* 先准备双ADC，等待硬件触发 */
 if (MotorADC_StartInjectedSync() != HAL_OK)
 {
     Error_Handler();
 }
 
-/* �������TIM1����������������PWM��� */
+/* 最后启动TIM1计数，不开启三相PWM输出 */
 if (HAL_TIM_Base_Start(&htim1) != HAL_OK)
 {
     Error_Handler();
 }
-/* ����֤��ѧ���㣬2048�ǲ������֣�������ʵУ׼ֵ */
+/* 仅验证数学换算，2048是测试数字，不是真实校准值 */
 current_test_zero =
     MotorADC_CurrentRawToAmp(2048U, 2048.0f);
 
@@ -239,7 +268,7 @@ current_test_positive =
 current_test_negative =
     MotorADC_CurrentRawToAmp(1948U, 2048.0f);
 
-///* ���� U ��������ͻ������ */
+///* 启动 U 相主输出和互补输出 */
 //if (HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1) != HAL_OK)
 //{
 //    Error_Handler();
@@ -249,7 +278,7 @@ current_test_negative =
 //    Error_Handler();
 //}
 
-///* ���� V ��������ͻ������ */
+///* 启动 V 相主输出和互补输出 */
 //if (HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_2) != HAL_OK)
 //{
 //    Error_Handler();
@@ -259,7 +288,7 @@ current_test_negative =
 //    Error_Handler();
 //}
 
-///* ���� W ��������ͻ������ */
+///* 启动 W 相主输出和互补输出 */
 //if (HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3) != HAL_OK)
 //{
 //    Error_Handler();
@@ -281,17 +310,21 @@ current_test_negative =
     uint32_t now;
 	MotorCommand_Data serial_command;
 
-	
-	 //ÿһ�����е����ﻨ��tick����HAL_GetTick ���� SysTick��Ĭ������ÿ 1ms ����һ���ж�
+	    /*
+		 * 无论电机处于准备、运行、停止还是故障状态，
+		 * 都持续维护UART接收。
+		 */
+		UARTReceiver_Service();
+	 //每一次运行到这里花的tick数，HAL_GetTick 基于 SysTick，默认配置每 1ms 触发一次中断
     now = HAL_GetTick();
 	  
-	  /* ���������������еת�� */
+	  /* 独立计算编码器机械转速 */
 	Encoder_UpdateSpeedMeasurement();
 	  
 	MotorControl_CheckCurrentSampleTimeout(); 
-	/* ��ѭ��ÿ��Լ 1 ms ���Բ�һ��ĸ�ߵ�ѹ */
+	/* 主循环每隔约 1 ms 尝试采一次母线电压 */
 	
-	/* �������Ϸ���������ѭ����ͨ��SPI�������ԭ�� */
+	/* 驱动故障发生后，在主循环中通过SPI保存具体原因 */
 	(void)MotorControl_CaptureDriverFaultStatus();
     if ((now - last_bus_tick) >= 1U)
 	{
@@ -311,8 +344,8 @@ current_test_negative =
 	switch (motor_prep_state)
 	{
 		case MOTOR_PREP_WAIT_BUS:
-			/* bus_status �ĳ�ʼֵӦΪ HAL_ERROR��
-			* ��һ�ζ�ȡ������ĸ�ߵ�ѹ�ɹ�����׼�������� */
+			/* bus_status 的初始值应为 HAL_ERROR。
+			* 第一次读取并更新母线电压成功后，再准备驱动。 */
 			if (bus_status == HAL_OK)
 			{
 				if (MotorControl_ConfigureDriver() == HAL_OK)
@@ -349,7 +382,7 @@ current_test_negative =
 			}
 			else if (status != HAL_BUSY)
 			{
-				/* HAL_ERROR �� HAL_TIMEOUT */
+				/* HAL_ERROR 或 HAL_TIMEOUT */
 				MotorControl_ShutdownDriver();
 				motor_prep_state = MOTOR_PREP_FAILED;
 			}
@@ -358,15 +391,36 @@ current_test_negative =
 
 		case MOTOR_PREP_READY:
 		{
+			    uint32_t zero_now;
+				uint32_t zero_count;
+
+				MotorControl_GetStatus(&control_status);
+				zero_now = HAL_GetTick();
+				zero_count = Encoder_GetRawCount();
+
+				if ((control_status.run_requested != 0U) ||
+					(control_status.pwm_enabled != 0U))
+				{
+					/* 电机仍有运行请求，或PWM仍开启 */
+					zero_still_tracking = 0U;
+				}
+				else if ((zero_still_tracking == 0U) ||
+						 (zero_count != zero_last_count))
+				{
+					/* 刚关闭输出，或者转子仍在移动，重新开始计时 */
+					zero_last_count = zero_count;
+					zero_still_since = zero_now;
+					zero_still_tracking = 1U;
+				}
 			/*
-			* �ȼ�鴮���Ƿ��յ������
-			* �ٰѴ�������ת�������е�pending����
+			* 先检查串口是否收到新命令，
+			* 再把串口命令转换成现有的pending请求。
 			*/
 			if (MotorCommand_Read(&serial_command) != 0U)
 			{
 				if (serial_command.type == MOTOR_COMMAND_STOP)
 				{
-					/* ����STOP���� */
+					/* 串口STOP命令 */
 					pending_start_rpm = 0;
 					pending_stop_request = 1U;
 				}
@@ -374,7 +428,7 @@ current_test_negative =
 				else if (serial_command.type ==
 						MOTOR_COMMAND_SPEED)
 				{
-					/* ����S1000����S-500���� */
+					/* 串口S1000或者S-500命令 */
 					pending_start_rpm = serial_command.speed_rpm;
 				}
 				else if (serial_command.type ==
@@ -383,32 +437,39 @@ current_test_negative =
 					pending_fault_clear_request = 1U;
 				}
 				else if (serial_command.type ==
-						MOTOR_COMMAND_ZERO)
+						MOTOR_COMMAND_SET_ZERO)
 				{
-					/*
-					* ������δִ�е��ٶ����
-					* ��ֹ������������������
-					*/
-					pending_start_rpm = 0;
 
 					/*
-					* �����ڲ����飺
-					* 1. ��������������
-					* 2. PWM�Ѿ��رգ�
-					* 3. ʵ���ٶ��ڡ�5 rpm���ڡ�
-					*/
-					(void)MotorControl_SetMechanicalZero();
+					 * 这里只提交请求，
+					 * 不直接修改编码器零点。
+					 */
+					pending_zero_request = 1U;
+				}
+				else if (serial_command.type == MOTOR_COMMAND_POSITION)
+				{
+					if (position_zero_valid != 0U)
+					{
+						pending_position_deg = serial_command.position_deg;
+						pending_position_request = 1U;
+						pending_start_rpm = 0;
+					}
+					else
+					{
+						/* 没有有效零点：本条P命令直接丢弃 */
+						pending_position_request = 0U;
+					}
 				}
 				else
 				{	
-					/* ��Ч�����ִ�в��� */
+					/* 无效命令，不执行操作 */
 				}
 			}
 			if (pending_fault_clear_request != 0U)
 			{
 				pending_fault_clear_request = 0U;
 
-				/* ��ֹ������Ϻ�����ִ�оɵ��������� */
+				/* 防止清除故障后立即执行旧的启动命令 */
 				pending_start_rpm = 0;
 
 				last_fault_clear_status =
@@ -419,36 +480,84 @@ current_test_negative =
 			
 			else if (pending_stop_request != 0U)
 			{
-				/* ֹͣ���ȣ�ͬʱ������δִ�е��������� */
+				/* 停止优先，同时丢弃尚未执行的启动命令 */
 				pending_start_rpm = 0;
 				pending_stop_request = 0U;
 				MotorControl_RequestNormalStop();
 			}
-			else
-			{
-				int16_t requested_rpm = pending_start_rpm;
-
-				if (requested_rpm != 0)
+			else if (pending_zero_request != 0U)
 				{
+					pending_zero_request = 0U;
 					pending_start_rpm = 0;
-					last_start_status = MotorControl_RequestSpeed(requested_rpm);
+					pending_position_request = 0U;
+
+					if ((control_status.run_requested == 0U) &&
+						(control_status.pwm_enabled == 0U) &&
+						(zero_still_tracking != 0U) &&
+						((uint32_t)(zero_now - zero_still_since) >=
+						 MOTOR_ZERO_STILL_TIME_MS) &&
+						(Encoder_GetRawCount() == zero_last_count))
+					{
+						Encoder_SetMechanicalZero();
+						position_zero_valid = 1U;
+						last_zero_status = HAL_OK;
+					}
+					else
+					{
+						/* 本次ZERO被拒绝，原机械零点保持不变 */
+						last_zero_status = HAL_BUSY;
+					}
 				}
-			}
+				else if (pending_position_request != 0U)
+				{
+					int32_t requested_position_deg;
+
+					requested_position_deg = pending_position_deg;
+					pending_position_request = 0U;
+					pending_start_rpm = 0;
+
+					if (position_zero_valid != 0U)
+					{
+						(void)MotorControl_RequestPosition(requested_position_deg);
+					}
+				}
+				else
+				{
+					int16_t requested_rpm = pending_start_rpm;
+
+					if (requested_rpm != 0)
+					{
+						pending_start_rpm = 0;
+						last_start_status = MotorControl_RequestSpeed(requested_rpm);
+
+						if (last_start_status == HAL_OK)
+						{
+							/* 已切换到速度模式，下次位置控制必须重新ZERO */
+							position_zero_valid = 0U;
+							pending_position_request = 0U;
+							zero_still_tracking = 0U;
+						}
+					}
+				}
 			break;
 		}	
 		case MOTOR_PREP_FAILED:
 		break;
 	}
 	#endif
+	
+	
+	/* 位置环产生目标转速 */
+	MotorControl_UpdatePositionControl();
 
 	MotorControl_UpdateSpeedRamp();
-	/* ���ݲο��ٶȺͶ����������ٶȼ���ת */
+	/* 根据参考速度和独立编码器速度检查堵转 */
 	MotorControl_CheckStall();
 	MotorControl_CheckOverspeed();
 	
 	 /*
-     * ������OLED���ڵ����ȼ�����
-     * ������ѭ��������Ҫ����֮��
+     * 新增：OLED属于低优先级任务，
+     * 放在主循环其他重要工作之后。
      */
     if ((uint32_t)(now - last_oled_tick) >= 100U)
     {
@@ -457,8 +566,8 @@ current_test_negative =
     }
 	
 	/*
-	* ÿ����ѭ����෢��OLED��һҳ��
-	* ���û����Ҫˢ�µ�ҳ�棬���������ء�
+	* 每次主循环最多发送OLED的一页。
+	* 如果没有需要刷新的页面，会立即返回。
 	*/
 	OLED_RefreshStep();
 	

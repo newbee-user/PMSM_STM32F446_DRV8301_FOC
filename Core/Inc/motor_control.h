@@ -3,7 +3,7 @@
 
 #include "main.h"
 #include "drv8301.h"
-
+#include <stdint.h>
 
 
 HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
@@ -12,18 +12,18 @@ HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
 	
 typedef struct
 {
-    int16_t target_rpm;       /* ×îÖÕÄ¿±ê×ªËÙ */
-    int16_t reference_rpm;    /* Ğ±ÆÂºóµÄµ±Ç°²Î¿¼×ªËÙ */
-    int16_t actual_rpm;       /* Ä£ĞÍ¼ÆËãµÄÊµ¼Ê×ªËÙ */
+    int16_t target_rpm;       /* æœ€ç»ˆç›®æ ‡è½¬é€Ÿ */
+    int16_t reference_rpm;    /* æ–œå¡åçš„å½“å‰å‚è€ƒè½¬é€Ÿ */
+    int16_t actual_rpm;       /* æ¨¡å‹è®¡ç®—çš„å®é™…è½¬é€Ÿ */
 	
-	float bus_voltage;        /* ×î½üÒ»´ÎÄ¸ÏßµçÑ¹£¬µ¥Î»V */
+	float bus_voltage;        /* æœ€è¿‘ä¸€æ¬¡æ¯çº¿ç”µå‹ï¼Œå•ä½V */
 
     uint8_t model_state;      /* PMSM_MC_B.Switch */
-    uint8_t run_requested;    /* ÊÇ·ñ´æÔÚÔËĞĞÇëÇó */
-    uint8_t pwm_enabled;      /* TIM1Ö÷Êä³öÊÇ·ñ¿ªÆô */
+    uint8_t run_requested;    /* æ˜¯å¦å­˜åœ¨è¿è¡Œè¯·æ±‚ */
+    uint8_t pwm_enabled;      /* TIM1ä¸»è¾“å‡ºæ˜¯å¦å¼€å¯ */
 
-    uint8_t driver_fault;     /* DRV8301¹ÊÕÏËø´æ */
-    uint8_t current_trip;     /* Èí¼ş¹ıÁ÷Ëø´æ */
+    uint8_t driver_fault;     /* DRV8301æ•…éšœé”å­˜ */
+    uint8_t current_trip;     /* è½¯ä»¶è¿‡æµé”å­˜ */
 	uint8_t stall_fault;
 	uint8_t overspeed_fault;
 } MotorControl_Status;
@@ -42,16 +42,16 @@ typedef struct
     uint8_t valid;
 } MotorControl_CurrentTripSnapshot;
 	
-/* ³õÊ¼»¯Ëã·¨ */
+/* åˆå§‹åŒ–ç®—æ³• */
 void MotorControl_Init(void);
 
-/* ¸üĞÂËã·¨ÊäÈë£¬µ±Ç°Ö»½ÓÈë±àÂëÆ÷ */
+/* æ›´æ–°ç®—æ³•è¾“å…¥ï¼Œå½“å‰åªæ¥å…¥ç¼–ç å™¨ */
 void MotorControl_UpdateInputs(void);
 
-//Ôö¼Ó¶ÁÈ¡º¯Êı
+//å¢åŠ è¯»å–å‡½æ•°
 uint32_t MotorControl_GetCurrentSampleCount(void);
 
-/* Ö÷Ñ­»·µ÷ÓÃ£º»»Ëã²¢±£´æÄ¸ÏßµçÑ¹ */
+/* ä¸»å¾ªç¯è°ƒç”¨ï¼šæ¢ç®—å¹¶ä¿å­˜æ¯çº¿ç”µå‹ */
 HAL_StatusTypeDef MotorControl_UpdateBusVoltage(uint16_t raw);
 
 void MotorControl_Stop(void);
@@ -63,30 +63,30 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm);
 HAL_StatusTypeDef MotorControl_ConfigureDriver(void);
 
 HAL_StatusTypeDef MotorControl_BeginCurrentCalibration(void);
-/* ÊµÏÖ²éÑ¯º¯Êı */
+/* å®ç°æŸ¥è¯¢å‡½æ•° */
 HAL_StatusTypeDef MotorControl_PollCurrentCalibration(void);
-//ÉÏµç×¼±¸Ê§°ÜºóµÄÇı¶¯¹Ø¶Ï
+//ä¸Šç”µå‡†å¤‡å¤±è´¥åçš„é©±åŠ¨å…³æ–­
 void MotorControl_ShutdownDriver(void);
 
 /* motor_control.h */
 void MotorControl_CheckCurrentSampleTimeout(void);
 
-//Ôö¼ÓÍ³Ò»ËÙ¶ÈÃüÁî½Ó¿Ú
+//å¢åŠ ç»Ÿä¸€é€Ÿåº¦å‘½ä»¤æ¥å£
 HAL_StatusTypeDef MotorControl_RequestSpeed(
     int16_t speed_rpm);
 
 
-//ÔËĞĞÖĞĞŞ¸ÄÄ¿±êµÄº¯Êı
+//è¿è¡Œä¸­ä¿®æ”¹ç›®æ ‡çš„å‡½æ•°
 HAL_StatusTypeDef MotorControl_SetSpeedTarget(
     int16_t target_rpm);
 
 
-//Ôö¼ÓËÙ¶ÈĞ±ÆÂº¯Êı
+//å¢åŠ é€Ÿåº¦æ–œå¡å‡½æ•°
 void MotorControl_UpdateSpeedRamp(void);
 
 void MotorControl_RequestNormalStop(void);
 
-/* »ñÈ¡Ò»×éÒ»ÖÂµÄµç»úÔËĞĞ×´Ì¬ */
+/* è·å–ä¸€ç»„ä¸€è‡´çš„ç”µæœºè¿è¡ŒçŠ¶æ€ */
 void MotorControl_GetStatus(MotorControl_Status *status);
 
 HAL_StatusTypeDef MotorControl_ClearFaults(void);
@@ -100,15 +100,25 @@ uint8_t MotorControl_GetDriverFaultStatus(
 void MotorControl_GetCurrentTripSnapshot(
     MotorControl_CurrentTripSnapshot *snapshot);
 
-/* Ö÷Ñ­»·µ÷ÓÃ£º¼ì²éµç»úÊÇ·ñ¶Â×ª */
+/* ä¸»å¾ªç¯è°ƒç”¨ï¼šæ£€æŸ¥ç”µæœºæ˜¯å¦å µè½¬ */
 void MotorControl_CheckStall(void);
 
-/* Ö÷Ñ­»·µ÷ÓÃ£º¼ì²éÊµ¼Ê×ªËÙÊÇ·ñ³¬ÏŞ */
+/* ä¸»å¾ªç¯è°ƒç”¨ï¼šæ£€æŸ¥å®é™…è½¬é€Ÿæ˜¯å¦è¶…é™ */
 void MotorControl_CheckOverspeed(void);
 
 /*
- * µç»úÍ£Ö¹ºó£¬½«µ±Ç°Î»ÖÃÉèÖÃÎª»úĞµ0¡ã¡£
+ * ç”µæœºåœæ­¢åï¼Œå°†å½“å‰ä½ç½®è®¾ç½®ä¸ºæœºæ¢°0Â°ã€‚
  */
 HAL_StatusTypeDef MotorControl_SetMechanicalZero(void);
+
+/*
+ * è¯·æ±‚è¿è¡Œåˆ°æŒ‡å®šæœºæ¢°ä½ç½®ã€‚
+ * ä½ç½®ç›¸å¯¹äºZEROå»ºç«‹çš„è½¯ä»¶é›¶ç‚¹ï¼Œå•ä½ï¼šåº¦ã€‚
+ */
+HAL_StatusTypeDef MotorControl_RequestPosition(
+    int32_t target_position_deg);
+
+/* ä¸»å¾ªç¯æŒç»­è°ƒç”¨ï¼Œå†…éƒ¨æ¯10msæ›´æ–°ä¸€æ¬¡ä½ç½®ç¯ */
+void MotorControl_UpdatePositionControl(void);
 
 #endif

@@ -3,7 +3,7 @@
 
 
 
-/* 1±íÊ¾ÒÑ¾­Ğ´ÈëÊ××éÈıÏàÕ¼¿Õ±È£¬ÕıÔÚµÈTIM1¸üĞÂ */
+/* 1è¡¨ç¤ºå·²ç»å†™å…¥é¦–ç»„ä¸‰ç›¸å ç©ºæ¯”ï¼Œæ­£åœ¨ç­‰TIM1æ›´æ–° */
 static volatile uint8_t pwm_enable_pending = 0U;
 
 
@@ -24,7 +24,7 @@ HAL_StatusTypeDef MotorPWM_SetDuty(float duty_u,
     uint32_t ccr_w;
     uint32_t update_disabled;
 
-    /* ¼ì²éÊäÈë£¬Òì³£ÊıÖµÖ±½Ó·µ»Ø´íÎó */
+    /* æ£€æŸ¥è¾“å…¥ï¼Œå¼‚å¸¸æ•°å€¼ç›´æ¥è¿”å›é”™è¯¯ */
     if (!(duty_u >= 0.0f && duty_u <= 1.0f) ||
         !(duty_v >= 0.0f && duty_v <= 1.0f) ||
         !(duty_w >= 0.0f && duty_w <= 1.0f))
@@ -39,12 +39,12 @@ HAL_StatusTypeDef MotorPWM_SetDuty(float duty_u,
         return HAL_ERROR;
     }
 
-    /* ¼ÆËã¸÷ÏàÕ¼¿Õ±ÈÏà¶ÔÓÚ50%µÄÆ«ÒÆ */
+    /* è®¡ç®—å„ç›¸å ç©ºæ¯”ç›¸å¯¹äº50%çš„åç§» */
     offset_u = duty_u - 0.5f;
     offset_v = duty_v - 0.5f;
     offset_w = duty_w - 0.5f;
 
-    /* ÕÒ³ö×î´óµÄÆ«ÒÆ¾ø¶ÔÖµ */
+    /* æ‰¾å‡ºæœ€å¤§çš„åç§»ç»å¯¹å€¼ */
     max_offset = (offset_u >= 0.0f) ? offset_u : -offset_u;
 
     magnitude = (offset_v >= 0.0f) ? offset_v : -offset_v;
@@ -59,7 +59,7 @@ HAL_StatusTypeDef MotorPWM_SetDuty(float duty_u,
         max_offset = magnitude;
     }
 
-    /* ×î´óÆ«ÒÆÏŞÖÆÎª0.4£¬¼´Õ¼¿Õ±È10%¡«90% */
+    /* æœ€å¤§åç§»é™åˆ¶ä¸º0.4ï¼Œå³å ç©ºæ¯”10%ï½90% */
     if (max_offset > 0.4f)
     {
         scale = 0.4f / max_offset;
@@ -69,12 +69,12 @@ HAL_StatusTypeDef MotorPWM_SetDuty(float duty_u,
     duty_v = 0.5f + offset_v * scale;
     duty_w = 0.5f + offset_w * scale;
 
-    /* »»Ëã³É±È½ÏÖµ£¬ËÄÉáÎåÈë */
+    /* æ¢ç®—æˆæ¯”è¾ƒå€¼ï¼Œå››èˆäº”å…¥ */
     ccr_u = (uint32_t)(duty_u * (float)period + 0.5f);
     ccr_v = (uint32_t)(duty_v * (float)period + 0.5f);
     ccr_w = (uint32_t)(duty_w * (float)period + 0.5f);
 
-    /* ×îºóµÄÕûÊı±ß½ç±£»¤ */
+    /* æœ€åçš„æ•´æ•°è¾¹ç•Œä¿æŠ¤ */
     if (ccr_u < 525U)  ccr_u = 525U;
     if (ccr_u > 4725U) ccr_u = 4725U;
 
@@ -85,9 +85,9 @@ HAL_StatusTypeDef MotorPWM_SetDuty(float duty_u,
     if (ccr_w > 4725U) ccr_w = 4725U;
 
     /*
-     * Ğ´ÈıÏàÔ¤×°ÔØÖµÊ±£¬ÔİÊ±½ûÖ¹¸üĞÂÊÂ¼ş£¬
-     * ±ÜÃâÖ»Ğ´ÁËÒ»²¿·Ö¾Í±»Í¬Ê±×°ÈëÓĞĞ§¼Ä´æÆ÷¡£
-     * ¼ÆÊıÆ÷¼ÌĞøÔËĞĞ¡£
+     * å†™ä¸‰ç›¸é¢„è£…è½½å€¼æ—¶ï¼Œæš‚æ—¶ç¦æ­¢æ›´æ–°äº‹ä»¶ï¼Œ
+     * é¿å…åªå†™äº†ä¸€éƒ¨åˆ†å°±è¢«åŒæ—¶è£…å…¥æœ‰æ•ˆå¯„å­˜å™¨ã€‚
+     * è®¡æ•°å™¨ç»§ç»­è¿è¡Œã€‚
      */
     update_disabled = READ_BIT(TIM1->CR1, TIM_CR1_UDIS);
     SET_BIT(TIM1->CR1, TIM_CR1_UDIS);
@@ -103,38 +103,38 @@ HAL_StatusTypeDef MotorPWM_SetDuty(float duty_u,
 
     return HAL_OK;
 }
-/* ¹Ø±Õ TIM1 µÄÖ÷Êä³öºÍ»¥²¹Êä³ö£¬±£Áô¼ÆÊıÆ÷ÔËĞĞ */
+/* å…³é—­ TIM1 çš„ä¸»è¾“å‡ºå’Œäº’è¡¥è¾“å‡ºï¼Œä¿ç•™è®¡æ•°å™¨è¿è¡Œ */
 void MotorPWM_DisableOutputs(void)
 {
 	CLEAR_BIT(htim1.Instance->BDTR, TIM_BDTR_MOE);
     pwm_enable_pending = 0U;
 }
 
-/* ÉÏµç³õÊ¼»¯Ê±µ÷ÓÃÒ»´Î£º×¼±¸ÈıÏàÖ÷Êä³öºÍ»¥²¹Êä³ö */
+/* ä¸Šç”µåˆå§‹åŒ–æ—¶è°ƒç”¨ä¸€æ¬¡ï¼šå‡†å¤‡ä¸‰ç›¸ä¸»è¾“å‡ºå’Œäº’è¡¥è¾“å‡º */
 void MotorPWM_PrepareChannels(void)
 {
-    /* ÏÈ¹Ø±Õ×ÜÊä³ö£¬±£³Ö MOE = 0 */
+    /* å…ˆå…³é—­æ€»è¾“å‡ºï¼Œä¿æŒ MOE = 0 */
     MotorPWM_DisableOutputs();
 
-    /* UÏà£ºCH1 / CH1N
-     * VÏà£ºCH2 / CH2N
-     * WÏà£ºCH3 / CH3N */
+    /* Uç›¸ï¼šCH1 / CH1N
+     * Vç›¸ï¼šCH2 / CH2N
+     * Wç›¸ï¼šCH3 / CH3N */
     SET_BIT(htim1.Instance->CCER,
             TIM_CCER_CC1E | TIM_CCER_CC1NE |
             TIM_CCER_CC2E | TIM_CCER_CC2NE |
             TIM_CCER_CC3E | TIM_CCER_CC3NE);
 }
 
-/* ½öÔÚ²ÉÑù»Øµ÷ÖĞ¡¢³É¹¦Ğ´ÈëÈıÏàÕ¼¿Õ±Èºóµ÷ÓÃ */
+/* ä»…åœ¨é‡‡æ ·å›è°ƒä¸­ã€æˆåŠŸå†™å…¥ä¸‰ç›¸å ç©ºæ¯”åè°ƒç”¨ */
 void MotorPWM_RequestOutputs(void)
 {
-    /* ÒÑ¾­Êä³öPWM£¬ºóĞøÖÜÆÚÖ»ĞèÒª¸üĞÂÕ¼¿Õ±È */
+    /* å·²ç»è¾“å‡ºPWMï¼Œåç»­å‘¨æœŸåªéœ€è¦æ›´æ–°å ç©ºæ¯” */
     if ((htim1.Instance->BDTR & TIM_BDTR_MOE) != 0U)
     {
         return;
     }
 
-    /* µÚÒ»´ÎÇëÇó£ºÇåµô¾É±êÖ¾£¬µÈ´ıÒ»´ÎĞÂµÄ¸üĞÂÊÂ¼ş */
+    /* ç¬¬ä¸€æ¬¡è¯·æ±‚ï¼šæ¸…æ‰æ—§æ ‡å¿—ï¼Œç­‰å¾…ä¸€æ¬¡æ–°çš„æ›´æ–°äº‹ä»¶ */
     if (pwm_enable_pending == 0U)
     {
         __HAL_TIM_CLEAR_FLAG(&htim1, TIM_FLAG_UPDATE);
@@ -142,7 +142,7 @@ void MotorPWM_RequestOutputs(void)
         return;
     }
 
-    /* ÓÖ½øÈëÁË²ÉÑù»Øµ÷£¬¼ì²éÊ××éÕ¼¿Õ±ÈÊÇ·ñÒÑ×°ÔØ */
+    /* åˆè¿›å…¥äº†é‡‡æ ·å›è°ƒï¼Œæ£€æŸ¥é¦–ç»„å ç©ºæ¯”æ˜¯å¦å·²è£…è½½ */
     if (__HAL_TIM_GET_FLAG(&htim1, TIM_FLAG_UPDATE) != RESET)
     {
         SET_BIT(htim1.Instance->BDTR, TIM_BDTR_MOE);

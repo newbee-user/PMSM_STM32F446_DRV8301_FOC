@@ -3,59 +3,59 @@
 
 #include "stm32f4xx_hal.h"
 
-/* ÈıÂ·ADCÔ­Ê¼²ÉÑù½á¹û */
+/* ä¸‰è·¯ADCåŸå§‹é‡‡æ ·ç»“æœ */
 typedef struct
 {
-    uint16_t vbus_raw;   /* Ä¸ÏßµçÑ¹£ºADC1¹æÔò×é */
-    uint16_t ia_raw;     /* UÏàµçÁ÷£ºADC1×¢Èë×é */
-    uint16_t ib_raw;     /* VÏàµçÁ÷£ºADC2×¢Èë×é */
+    uint16_t vbus_raw;   /* æ¯çº¿ç”µå‹ï¼šADC1è§„åˆ™ç»„ */
+    uint16_t ia_raw;     /* Uç›¸ç”µæµï¼šADC1æ³¨å…¥ç»„ */
+    uint16_t ib_raw;     /* Vç›¸ç”µæµï¼šADC2æ³¨å…¥ç»„ */
 } MotorADC_RawData;
 
-/* Èí¼ş´¥·¢²ÉÑù£¬½öÓÃÓÚµ±Ç°¾²Ì¬µ÷ÊÔ½×¶Î */
+/* è½¯ä»¶è§¦å‘é‡‡æ ·ï¼Œä»…ç”¨äºå½“å‰é™æ€è°ƒè¯•é˜¶æ®µ */
 HAL_StatusTypeDef MotorADC_ReadRawSoftware(
     MotorADC_RawData *data);
-/* Í¬²½×¢Èë²ÉÑùµÄµ÷ÊÔ½á¹û */
+/* åŒæ­¥æ³¨å…¥é‡‡æ ·çš„è°ƒè¯•ç»“æœ */
 typedef struct
 {
-    uint32_t sample_count;  /* ÒÑÍê³ÉµÄÍ¬²½²ÉÑù´ÎÊı£¬adc1Íê³É»Øµ÷´ÎÊı */
-	uint32_t adc2_not_ready;     /* ADC1Íê³ÉÊ±ADC2ÉĞÎ´Íê³É*/
-    uint16_t ia_raw;        // ×î½üÒ»´ÎUÏàÔ­Ê¼Öµ 
-    uint16_t ib_raw;        /* ×î½üÒ»´ÎVÏàÔ­Ê¼Öµ */
+    uint32_t sample_count;  /* å·²å®Œæˆçš„åŒæ­¥é‡‡æ ·æ¬¡æ•°ï¼Œadc1å®Œæˆå›è°ƒæ¬¡æ•° */
+	uint32_t adc2_not_ready;     /* ADC1å®Œæˆæ—¶ADC2å°šæœªå®Œæˆ*/
+    uint16_t ia_raw;        // æœ€è¿‘ä¸€æ¬¡Uç›¸åŸå§‹å€¼ 
+    uint16_t ib_raw;        /* æœ€è¿‘ä¸€æ¬¡Vç›¸åŸå§‹å€¼ */
 } MotorADC_SyncDebug;
 
-/* ×¼±¸Ë«ADC×¢ÈëÍ¬²½²ÉÑù£¬µÈ´ı¶¨Ê±Æ÷´¥·¢ */
+/* å‡†å¤‡åŒADCæ³¨å…¥åŒæ­¥é‡‡æ ·ï¼Œç­‰å¾…å®šæ—¶å™¨è§¦å‘ */
 HAL_StatusTypeDef MotorADC_StartInjectedSync(void);
 
-/* »ñÈ¡Ò»´ÎÍêÕûµÄµ÷ÊÔÊı¾İ¿ìÕÕ */
+/* è·å–ä¸€æ¬¡å®Œæ•´çš„è°ƒè¯•æ•°æ®å¿«ç…§ */
 void MotorADC_GetSyncDebug(MotorADC_SyncDebug *data);
 
-/* Ö÷Ñ­»·Ê¹ÓÃ£ºÈí¼ş´¥·¢¶ÁÈ¡Ä¸ÏßµçÑ¹Ô­Ê¼Öµ */
+/* ä¸»å¾ªç¯ä½¿ç”¨ï¼šè½¯ä»¶è§¦å‘è¯»å–æ¯çº¿ç”µå‹åŸå§‹å€¼ */
 HAL_StatusTypeDef MotorADC_ReadBusRaw(uint16_t *value);
 
-/* ½«Ä¸ÏßADCÔ­Ê¼Öµ»»ËãÎªÄ¸ÏßµçÑ¹£¬µ¥Î»V */
+/* å°†æ¯çº¿ADCåŸå§‹å€¼æ¢ç®—ä¸ºæ¯çº¿ç”µå‹ï¼Œå•ä½V */
 float MotorADC_BusRawToVoltage(uint16_t raw);
 
 
 /*
- * ½«ÏàµçÁ÷ADCÔ­Ê¼Öµ»»ËãÎªA¡£
- * offsetÎª¸ÃÍ¨µÀÊµ¼ÊĞ£×¼µÃµ½µÄÁãµçÁ÷¼ÆÊı¡£
- * °´20±¶ÔöÒæ¡¢5m¦¸²ÉÑùµç×è¼ÆËã¡£
+ * å°†ç›¸ç”µæµADCåŸå§‹å€¼æ¢ç®—ä¸ºAã€‚
+ * offsetä¸ºè¯¥é€šé“å®é™…æ ¡å‡†å¾—åˆ°çš„é›¶ç”µæµè®¡æ•°ã€‚
+ * æŒ‰20å€å¢ç›Šã€5mÎ©é‡‡æ ·ç”µé˜»è®¡ç®—ã€‚
  */
 float MotorADC_CurrentRawToAmp(uint16_t raw, float offset);
 
-/* Çå³ıÁãÆ«Ğ£×¼×´Ì¬ */
+/* æ¸…é™¤é›¶åæ ¡å‡†çŠ¶æ€ */
 void MotorADC_ResetCurrentOffsets(void);
 
-/* ±£´æĞ£×¼µÃµ½µÄÁ½ÏàÁãÆ« */
+/* ä¿å­˜æ ¡å‡†å¾—åˆ°çš„ä¸¤ç›¸é›¶å */
 HAL_StatusTypeDef MotorADC_SetCurrentOffsets(float offset_u,
                                              float offset_v);
 
-/* ²éÑ¯ÊÇ·ñÒÑ¾­±£´æÓĞĞ§ÁãÆ« */
+/* æŸ¥è¯¢æ˜¯å¦å·²ç»ä¿å­˜æœ‰æ•ˆé›¶å */
 uint8_t MotorADC_CurrentOffsetsReady(void);
 
 
 
-/* ÈıÏàµçÁ÷£¬µ¥Î»A */
+/* ä¸‰ç›¸ç”µæµï¼Œå•ä½A */
 typedef struct
 {
     float iu;
@@ -63,26 +63,26 @@ typedef struct
     float iw;
 } MotorADC_PhaseCurrents;
 
-/* Ê¹ÓÃÒÑ±£´æµÄÁãÆ«»»ËãµçÁ÷£»Î´Ğ£×¼Ê±·µ»ØHAL_ERROR */
+/* ä½¿ç”¨å·²ä¿å­˜çš„é›¶åæ¢ç®—ç”µæµï¼›æœªæ ¡å‡†æ—¶è¿”å›HAL_ERROR */
 HAL_StatusTypeDef MotorADC_ConvertPhaseCurrents(
     uint16_t raw_u,
     uint16_t raw_v,
     MotorADC_PhaseCurrents *currents);
 
 /*
- * ¿ªÊ¼ÊÕ¼¯1024×éÁãµçÁ÷Êı¾İ¡£
- * µ÷ÓÃÇ°±ØĞëÈ·±£·Å´óÆ÷Õı³£¹¤×÷¡¢ÕæÊµµçÁ÷Îª0¡£
+ * å¼€å§‹æ”¶é›†1024ç»„é›¶ç”µæµæ•°æ®ã€‚
+ * è°ƒç”¨å‰å¿…é¡»ç¡®ä¿æ”¾å¤§å™¨æ­£å¸¸å·¥ä½œã€çœŸå®ç”µæµä¸º0ã€‚
  */
 HAL_StatusTypeDef MotorADC_BeginOffsetCalibration(void);
 
-/* ²éÑ¯ÒÑ¾­ÊÕ¼¯µÄÊı¾İ×éÊı£º0¡«1024 */
+/* æŸ¥è¯¢å·²ç»æ”¶é›†çš„æ•°æ®ç»„æ•°ï¼š0ï½1024 */
 uint32_t MotorADC_GetOffsetCalibrationCount(void);
 
 HAL_StatusTypeDef MotorADC_GetCurrentOffsets(
     float *offset_u,
     float *offset_v);
 	
-/* Ã¿´Î»ñµÃÒ»×éÓĞĞ§µÄÁ½Ïà²ÉÑùºóµ÷ÓÃ */
+/* æ¯æ¬¡è·å¾—ä¸€ç»„æœ‰æ•ˆçš„ä¸¤ç›¸é‡‡æ ·åè°ƒç”¨ */
 void MotorADC_InjectedSampleCallback(
     uint16_t raw_u,
     uint16_t raw_v);

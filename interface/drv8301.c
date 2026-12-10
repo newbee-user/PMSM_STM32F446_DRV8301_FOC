@@ -2,7 +2,7 @@
 #include "main.h"
 #include "spi.h"
 
-/* SPI3 ÊÕ·¢Ò»¸ö16Î»Ö¡£º¸ß×Ö½ÚÏÈ´«Êä */
+/* SPI3 æ”¶å‘ä¸€ä¸ª16ä½å¸§ï¼šé«˜å­—èŠ‚å…ˆä¼ è¾“ */
 static HAL_StatusTypeDef DRV8301_Transfer16(uint16_t tx,
                                          uint16_t *rx)
 {
@@ -17,40 +17,40 @@ static HAL_StatusTypeDef DRV8301_Transfer16(uint16_t tx,
 
     *rx = 0U;
 
-    /* ½«16Î»Êı¾İ²ğ³ÉÁ½¸ö×Ö½Ú */
+    /* å°†16ä½æ•°æ®æ‹†æˆä¸¤ä¸ªå­—èŠ‚ */
     tx_data[0] = (uint8_t)(tx >> 8);
     tx_data[1] = (uint8_t)(tx & 0xFFU);
 
-    /* À­µÍÆ¬Ñ¡£¬¿ªÊ¼Ò»Ö¡ */
+    /* æ‹‰ä½ç‰‡é€‰ï¼Œå¼€å§‹ä¸€å¸§ */
     HAL_GPIO_WritePin(SPI3_NSS_GPIO_Port,
                       SPI3_NSS_Pin,
                       GPIO_PIN_RESET);
 
-    /* Á¬ĞøÊÕ·¢Á½¸ö×Ö½Ú£¬¹²16¸öÊ±ÖÓ */
+    /* è¿ç»­æ”¶å‘ä¸¤ä¸ªå­—èŠ‚ï¼Œå…±16ä¸ªæ—¶é’Ÿ */
     status = HAL_SPI_TransmitReceive(&hspi3,
                                     tx_data,
                                     rx_data,
                                     2U,
                                     10U);
 
-    /* ÎŞÂÛ³É¹¦»òÊ§°Ü£¬¶¼ÊÍ·ÅÆ¬Ñ¡ */
+    /* æ— è®ºæˆåŠŸæˆ–å¤±è´¥ï¼Œéƒ½é‡Šæ”¾ç‰‡é€‰ */
     HAL_GPIO_WritePin(SPI3_NSS_GPIO_Port,
                       SPI3_NSS_Pin,
                       GPIO_PIN_SET);
 
     if (status == HAL_OK)
     {
-        /* ½«ÊÕµ½µÄÁ½¸ö×Ö½ÚÆ´³É16Î»Êı¾İ */
+        /* å°†æ”¶åˆ°çš„ä¸¤ä¸ªå­—èŠ‚æ‹¼æˆ16ä½æ•°æ® */
         *rx = ((uint16_t)rx_data[0] << 8)
             | (uint16_t)rx_data[1];
     }
 
-    /* ³õÆÚµ÷ÊÔ£ºÁô³ö³ä×ãµÄÖ¡¼ä¼ä¸ô */
+    /* åˆæœŸè°ƒè¯•ï¼šç•™å‡ºå……è¶³çš„å¸§é—´é—´éš” */
     HAL_Delay(1U);
 
     return status;
 }
-/* ¶ÁÈ¡Ò»¸ö¼Ä´æÆ÷£¬³É¹¦Ê±Í¨¹ı value ·µ»Ø11Î»Êı¾İ */
+/* è¯»å–ä¸€ä¸ªå¯„å­˜å™¨ï¼ŒæˆåŠŸæ—¶é€šè¿‡ value è¿”å›11ä½æ•°æ® */
 HAL_StatusTypeDef DRV8301_ReadRegister(uint8_t address,
                                            uint16_t *value)
 {
@@ -58,7 +58,7 @@ HAL_StatusTypeDef DRV8301_ReadRegister(uint8_t address,
     uint16_t response;
     HAL_StatusTypeDef status;
 
-    /* DRV8301 µ±Ç°Ê¹ÓÃµÄ¼Ä´æÆ÷µØÖ·Îª0¡«3 */
+    /* DRV8301 å½“å‰ä½¿ç”¨çš„å¯„å­˜å™¨åœ°å€ä¸º0ï½3 */
     if ((value == NULL) || (address > DRV8301_REG_CONTROL2))
     {
         return HAL_ERROR;
@@ -66,65 +66,65 @@ HAL_StatusTypeDef DRV8301_ReadRegister(uint8_t address,
 
     *value = 0U;
 
-    /* bit15=1£º¶ÁÃüÁî£»bit14¡«11£º¼Ä´æÆ÷µØÖ· */
+    /* bit15=1ï¼šè¯»å‘½ä»¤ï¼›bit14ï½11ï¼šå¯„å­˜å™¨åœ°å€ */
     command = (uint16_t)(0x8000U | ((uint16_t)address << 11));
 
-    /* µÚÒ»Ö¡£º·¢ËÍ¶ÁÇëÇó£¬¶ªÆú±¾Ö¡½ÓÊÕ½á¹û */
+    /* ç¬¬ä¸€å¸§ï¼šå‘é€è¯»è¯·æ±‚ï¼Œä¸¢å¼ƒæœ¬å¸§æ¥æ”¶ç»“æœ */
     status = DRV8301_Transfer16(command, &response);
     if (status != HAL_OK)
     {
         return status;
     }
 
-    /* µÚ¶şÖ¡£ºÔÙ´Î·¢ËÍÏàÍ¬¶ÁÇëÇó£¬½ÓÊÕµÚÒ»Ö¡µÄ½á¹û */
+    /* ç¬¬äºŒå¸§ï¼šå†æ¬¡å‘é€ç›¸åŒè¯»è¯·æ±‚ï¼Œæ¥æ”¶ç¬¬ä¸€å¸§çš„ç»“æœ */
     status = DRV8301_Transfer16(command, &response);
     if (status != HAL_OK)
     {
         return status;
     }
 
-    /* bit15ÎªSPIÖ¡´íÎó±êÖ¾£¬²»ÊÇµç»ú¹ÊÕÏ±êÖ¾ */
+    /* bit15ä¸ºSPIå¸§é”™è¯¯æ ‡å¿—ï¼Œä¸æ˜¯ç”µæœºæ•…éšœæ ‡å¿— */
     if ((response & 0x8000U) != 0U)
     {
         return HAL_ERROR;
     }
 
-    /* ¼ì²é·µ»ØµÄ¼Ä´æÆ÷µØÖ· */
+    /* æ£€æŸ¥è¿”å›çš„å¯„å­˜å™¨åœ°å€ */
     if (((response >> 11) & 0x000FU) != address)
     {
         return HAL_ERROR;
     }
 
-    /* È¡µÍ11Î»¼Ä´æÆ÷Êı¾İ */
+    /* å–ä½11ä½å¯„å­˜å™¨æ•°æ® */
     *value = response & 0x07FFU;
 
     return HAL_OK;
 }
 
-/*Ğ´¼Ä´æÆ÷*/
+/*å†™å¯„å­˜å™¨*/
 HAL_StatusTypeDef DRV8301_WriteRegister(uint8_t address,
                                             uint16_t value)
 {
     uint16_t command;
     uint16_t response;
 
-    /* µØÖ·2¡¢3¿ÉĞ´£»¼Ä´æÆ÷Êı¾İÖ»ÓĞ11Î» */
+    /* åœ°å€2ã€3å¯å†™ï¼›å¯„å­˜å™¨æ•°æ®åªæœ‰11ä½ */
     if (((address != 2U) && (address != 3U)) ||
         (value > 0x07FFU))
     {
         return HAL_ERROR;
     }
 
-    /* bit15=0£ºĞ´²Ù×÷
-       bit14¡«11£º¼Ä´æÆ÷µØÖ·
-       bit10¡«0£ºĞ´ÈëÊı¾İ */
+    /* bit15=0ï¼šå†™æ“ä½œ
+       bit14ï½11ï¼šå¯„å­˜å™¨åœ°å€
+       bit10ï½0ï¼šå†™å…¥æ•°æ® */
     command = (uint16_t)(((uint16_t)address << 11) | value);
 
     return DRV8301_Transfer16(command, &response);
 }
 
 
-/*ÉèÖÃµçÁ÷ÔöÒæ£¬Ö÷Òª×÷ÓÃÊÇ¸ø²ÉÑùµçÁ÷½øĞĞÒ»¶¨±¶ÊıµÄ·Å´ó*/
+/*è®¾ç½®ç”µæµå¢ç›Šï¼Œä¸»è¦ä½œç”¨æ˜¯ç»™é‡‡æ ·ç”µæµè¿›è¡Œä¸€å®šå€æ•°çš„æ”¾å¤§*/
 HAL_StatusTypeDef DRV8301_SetGain(DRV8301_Gain gain)
 {
     uint16_t original;
@@ -137,7 +137,7 @@ HAL_StatusTypeDef DRV8301_SetGain(DRV8301_Gain gain)
         return HAL_ERROR;
     }
 
-    /* ÏÈ¶ÁÈ¡µ±Ç°ÅäÖÃ */
+    /* å…ˆè¯»å–å½“å‰é…ç½® */
     status = DRV8301_ReadRegister(DRV8301_REG_CONTROL2,
                                  &original);
     if (status != HAL_OK)
@@ -145,12 +145,12 @@ HAL_StatusTypeDef DRV8301_SetGain(DRV8301_Gain gain)
         return status;
     }
 
-    /* Ö»ĞŞ¸ÄD3¡¢D2£¬±£ÁôÆäËûÅäÖÃ */
+    /* åªä¿®æ”¹D3ã€D2ï¼Œä¿ç•™å…¶ä»–é…ç½® */
     target = (uint16_t)(
         (original & (uint16_t)~0x000CU)
         | ((uint16_t)gain << 2));
 
-    /* Ğ´ÈëĞÂÅäÖÃ */
+    /* å†™å…¥æ–°é…ç½® */
     status = DRV8301_WriteRegister(DRV8301_REG_CONTROL2,
                                   target);
     if (status != HAL_OK)
@@ -158,7 +158,7 @@ HAL_StatusTypeDef DRV8301_SetGain(DRV8301_Gain gain)
         return status;
     }
 
-    /* ¶Á»ØÈ·ÈÏ */
+    /* è¯»å›ç¡®è®¤ */
     status = DRV8301_ReadRegister(DRV8301_REG_CONTROL2,
                                  &readback);
     if (status != HAL_OK)
@@ -175,7 +175,7 @@ HAL_StatusTypeDef DRV8301_SetGain(DRV8301_Gain gain)
 }
 
 
-/*ÁùÂ· PWM ÊäÈëÄ£Ê½ÅäÖÃº¯Êı*/
+/*å…­è·¯ PWM è¾“å…¥æ¨¡å¼é…ç½®å‡½æ•°*/
 HAL_StatusTypeDef DRV8301_SetPWM6(void)
 {
     uint16_t original;
@@ -183,7 +183,7 @@ HAL_StatusTypeDef DRV8301_SetPWM6(void)
     uint16_t readback;
     HAL_StatusTypeDef status;
 
-    /* ¶ÁÈ¡¿ØÖÆ¼Ä´æÆ÷1 */
+    /* è¯»å–æ§åˆ¶å¯„å­˜å™¨1 */
     status = DRV8301_ReadRegister(DRV8301_REG_CONTROL1,
                                  &original);
     if (status != HAL_OK)
@@ -192,9 +192,9 @@ HAL_StatusTypeDef DRV8301_SetPWM6(void)
     }
 
     /*
-     * D3£ºPWM_MODE£¬ÇåÁãÑ¡ÔñÁùÂ·PWMÊäÈë¡£
-     * D2£ºGATE_RESET£¬Ğ´0£¬±ÜÃâ·¢³ö¸´Î»ÃüÁî¡£
-     * ÆäËûÅäÖÃ±£³Ö²»±ä¡£
+     * D3ï¼šPWM_MODEï¼Œæ¸…é›¶é€‰æ‹©å…­è·¯PWMè¾“å…¥ã€‚
+     * D2ï¼šGATE_RESETï¼Œå†™0ï¼Œé¿å…å‘å‡ºå¤ä½å‘½ä»¤ã€‚
+     * å…¶ä»–é…ç½®ä¿æŒä¸å˜ã€‚
      */
     target = original & (uint16_t)~0x000CU;
 
@@ -205,7 +205,7 @@ HAL_StatusTypeDef DRV8301_SetPWM6(void)
         return status;
     }
 
-    /* ¶Á»Ø¼ì²é */
+    /* è¯»å›æ£€æŸ¥ */
     status = DRV8301_ReadRegister(DRV8301_REG_CONTROL1,
                                  &readback);
     if (status != HAL_OK)
@@ -228,7 +228,7 @@ HAL_StatusTypeDef DRV8301_Configure(void)
     uint16_t target;
     uint16_t readback;
 
-    /* 1. ÅäÖÃÁùÂ·PWMÊäÈëÄ£Ê½ */
+    /* 1. é…ç½®å…­è·¯PWMè¾“å…¥æ¨¡å¼ */
     status = DRV8301_SetPWM6();
 
     if (status != HAL_OK)
@@ -236,7 +236,7 @@ HAL_StatusTypeDef DRV8301_Configure(void)
         return status;
     }
 
-    /* 2. ÅäÖÃ20±¶µçÁ÷²ÉÑùÔöÒæ */
+    /* 2. é…ç½®20å€ç”µæµé‡‡æ ·å¢ç›Š */
     status = DRV8301_SetGain(DRV8301_GAIN_20);
 
     if (status != HAL_OK)
@@ -244,7 +244,7 @@ HAL_StatusTypeDef DRV8301_Configure(void)
         return status;
     }
 
-    /* 3. Çå³ıÄÚ²¿Á½Â··Å´óÆ÷µÄĞ£×¼¿ØÖÆÎ» */
+    /* 3. æ¸…é™¤å†…éƒ¨ä¸¤è·¯æ”¾å¤§å™¨çš„æ ¡å‡†æ§åˆ¶ä½ */
     status = DRV8301_ReadRegister(DRV8301_REG_CONTROL2,
                                  &original);
 
@@ -253,7 +253,7 @@ HAL_StatusTypeDef DRV8301_Configure(void)
         return status;
     }
 
-    /* D4¡¢D5ÖÃ0£ºÁ½Â··Å´óÆ÷Á¬½ÓÕı³£²ÉÑùÊäÈë */
+    /* D4ã€D5ç½®0ï¼šä¸¤è·¯æ”¾å¤§å™¨è¿æ¥æ­£å¸¸é‡‡æ ·è¾“å…¥ */
     target = original & (uint16_t)~0x0030U;
 
     status = DRV8301_WriteRegister(DRV8301_REG_CONTROL2,
@@ -264,7 +264,7 @@ HAL_StatusTypeDef DRV8301_Configure(void)
         return status;
     }
 
-    /* 4. ¶Á»ØÈ·ÈÏ */
+    /* 4. è¯»å›ç¡®è®¤ */
     status = DRV8301_ReadRegister(DRV8301_REG_CONTROL2,
                                  &readback);
 
@@ -282,7 +282,7 @@ HAL_StatusTypeDef DRV8301_Configure(void)
 }
 
 /* drv8301.c */
-//ÕâÊÇ **ÈıÔªÔËËã·û `? :`**£¬¸ñÊ½¹Ì¶¨£ºÌõ¼ş ? Ìõ¼ş³ÉÁ¢Ê±·µ»ØµÄÖµ : Ìõ¼ş²»³ÉÁ¢Ê±·µ»ØµÄÖµ`
+//è¿™æ˜¯ **ä¸‰å…ƒè¿ç®—ç¬¦ `? :`**ï¼Œæ ¼å¼å›ºå®šï¼šæ¡ä»¶ ? æ¡ä»¶æˆç«‹æ—¶è¿”å›çš„å€¼ : æ¡ä»¶ä¸æˆç«‹æ—¶è¿”å›çš„å€¼`
 uint8_t DRV8301_IsFaultActive(void)
 {
     return (HAL_GPIO_ReadPin(FAULT_GPIO_Port, FAULT_Pin) == GPIO_PIN_RESET) ? 1U : 0U;
@@ -313,11 +313,11 @@ HAL_StatusTypeDef DRV8301_ReadFaultStatus(
         return HAL_ERROR;
     }
 
-    /* DRV8301Ã¿¸ö¼Ä´æÆ÷µÄÓĞĞ§Êı¾İÎªD10¡«D0 */
+    /* DRV8301æ¯ä¸ªå¯„å­˜å™¨çš„æœ‰æ•ˆæ•°æ®ä¸ºD10ï½D0 */
     status->status1 = status1 & DRV8301_DATA_MASK;
     status->status2 = status2 & DRV8301_DATA_MASK;
 	
-	/* ½âÎöStatus Register 1 */
+	/* è§£æStatus Register 1 */
 	status->fault =
 		(uint8_t)((status->status1 >> 10U) & 0x01U);
 
@@ -351,7 +351,7 @@ HAL_StatusTypeDef DRV8301_ReadFaultStatus(
 	status->fet_lc_overcurrent =
 		(uint8_t)(status->status1 & 0x01U);
 
-	/* ½âÎöStatus Register 2 */
+	/* è§£æStatus Register 2 */
 	status->gvdd_ov =
 		(uint8_t)((status->status2 >> 7U) & 0x01U);
 

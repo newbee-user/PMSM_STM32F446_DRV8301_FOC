@@ -6,6 +6,7 @@
 
 #define MOTOR_COMMAND_BUFFER_SIZE       32U
 #define MOTOR_COMMAND_SPEED_LIMIT_RPM   3000L
+#define MOTOR_COMMAND_POSITION_LIMIT_DEG    3600L
 
 
 uint8_t MotorCommand_Read(
@@ -14,13 +15,14 @@ uint8_t MotorCommand_Read(
     char line[MOTOR_COMMAND_BUFFER_SIZE];
     char *end_pointer;
     long speed;
+	long position;       /* æ–°å¢ï¼šè§£æä½ç½®å‘½ä»¤ */
 
     if (command == NULL)
     {
         return 0U;
     }
 
-    /* µ±Ç°Ã»ÓĞÊÕµ½Ò»ÕûĞĞÃüÁî */
+    /* å½“å‰æ²¡æœ‰æ”¶åˆ°ä¸€æ•´è¡Œå‘½ä»¤ */
     if (UARTReceiver_GetLine(
             line,
             sizeof(line)) == 0U)
@@ -28,17 +30,18 @@ uint8_t MotorCommand_Read(
         return 0U;
     }
 
-    /* Ä¬ÈÏÈÏÎªÃüÁîÎŞĞ§ */
+    /* é»˜è®¤è®¤ä¸ºå‘½ä»¤æ— æ•ˆ */
     command->type = MOTOR_COMMAND_INVALID;
     command->speed_rpm = 0;
+	command->position_deg = 0;
 
-    /* Æ½»¬Í£»úÃüÁî */
+    /* å¹³æ»‘åœæœºå‘½ä»¤ */
     if (strcmp(line, "STOP") == 0)
     {
         command->type = MOTOR_COMMAND_STOP;
         return 1U;
     }
-	/* Çå³ı¹ÊÕÏËø´æÃüÁî */
+	/* æ¸…é™¤æ•…éšœé”å­˜å‘½ä»¤ */
 	if (strcmp(line, "CLEAR") == 0)
 	{
 		command->type =
@@ -46,16 +49,47 @@ uint8_t MotorCommand_Read(
 
 		return 1U;
 	}
-	/* ½«µç»úµ±Ç°Î»ÖÃÉèÖÃÎª»úĞµ0¡ã */
+	/* å°†ç”µæœºå½“å‰ä½ç½®è®¾ç½®ä¸ºæœºæ¢°0Â° */
 	if (strcmp(line, "ZERO") == 0)
 	{
 		command->type =
-			MOTOR_COMMAND_ZERO;
+			MOTOR_COMMAND_SET_ZERO;
+
+		return 1U;
+	}
+	
+	
+	/* ä½ç½®å‘½ä»¤ï¼Œä¾‹å¦‚P90ã€P-45ã€P0 */
+	if (line[0] == 'P')
+	{
+		position = strtol(
+					   &line[1],
+					   &end_pointer,
+					   10);
+
+		/*
+		 * P0ä¹Ÿæ˜¯åˆæ³•ä½ç½®å‘½ä»¤ï¼Œ
+		 * å› æ­¤è¿™é‡Œä¸åˆ¤æ–­positionæ˜¯å¦ç­‰äº0ã€‚
+		 */
+		if ((end_pointer != &line[1]) &&
+			(*end_pointer == '\0') &&
+			(position >=
+				-MOTOR_COMMAND_POSITION_LIMIT_DEG) &&
+			(position <=
+				 MOTOR_COMMAND_POSITION_LIMIT_DEG))
+		{
+			command->type =
+				MOTOR_COMMAND_POSITION;
+
+			command->position_deg =
+				(int32_t)position;
+		}
 
 		return 1U;
 	}
 
-    /* ×ªËÙÃüÁî£¬ÀıÈçS1000»òS-500 */
+
+    /* è½¬é€Ÿå‘½ä»¤ï¼Œä¾‹å¦‚S1000æˆ–S-500 */
     if (line[0] == 'S')
     {
         speed = strtol(

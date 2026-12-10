@@ -158,7 +158,7 @@ void MX_ADC2_Init(void)
   }
   /* USER CODE BEGIN ADC2_Init 2 */
   
-  /* 关闭规则组完成后自动启动注入组的功能 */
+  /* 鍏抽棴瑙勫垯缁勫畬鎴愬悗鑷姩鍚姩娉ㄥ叆缁勭殑鍔熻兘 */
   CLEAR_BIT(hadc2.Instance->CR1, ADC_CR1_JAUTO);
 
 

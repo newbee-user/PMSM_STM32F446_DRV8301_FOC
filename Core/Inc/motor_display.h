@@ -1,10 +1,10 @@
 #ifndef __MOTOR_DISPLAY_H
 #define __MOTOR_DISPLAY_H
 
-/* ³õÊ¼»¯OLEDÏÔÊ¾Ä£¿é */
+/* åˆå§‹åŒ–OLEDæ˜¾ç¤ºæ¨¡å— */
 void MotorDisplay_Init(void);
 
-/* ¸üĞÂÒ»ĞĞµç»ú×´Ì¬ */
+/* æ›´æ–°ä¸€è¡Œç”µæœºçŠ¶æ€ */
 void MotorDisplay_Update(void);
 
 #endif

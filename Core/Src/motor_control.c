@@ -9,45 +9,45 @@
 #include "main.h"
 
 
-/* 24VÏµÍ³µÄÁÙÊ±ÔËĞĞµçÑ¹·¶Î§£¬µ¥Î»V */
+/* 24Vç³»ç»Ÿçš„ä¸´æ—¶è¿è¡Œç”µå‹èŒƒå›´ï¼Œå•ä½V */
 #define MOTOR_BUS_MIN_VOLTAGE_V    18.0f
 #define MOTOR_BUS_MAX_VOLTAGE_V    28.0f
 
 #define MOTOR_CAL_TIMEOUT_MS    200U
-/* Èí¼ş¼¯³É½×¶Î±£³ÖÎª0 */
+/* è½¯ä»¶é›†æˆé˜¶æ®µä¿æŒä¸º0 */
 #define MOTOR_PWM_OUTPUT_ALLOWED    1U
 
 
-/* Ê×´Î¿ÕÔØ¶ÔÆë½×¶Î£ºÏàµçÁ÷Ë²Ê±ÖµµÄÁÙÊ±Í£»úÃÅÏŞ£¬µ¥Î» A */
-#define MOTOR_ALIGN_CURRENT_TRIP_A    1.5f   /* ×ª×Ó¶ÔÆë½×¶Î */
-#define MOTOR_RUN_CURRENT_TRIP_A      1.5f   /* Õı³£ÔËĞĞ½×¶Î£¬ÔİÑØÓÃµ÷ÊÔÖµ */
+/* é¦–æ¬¡ç©ºè½½å¯¹é½é˜¶æ®µï¼šç›¸ç”µæµç¬æ—¶å€¼çš„ä¸´æ—¶åœæœºé—¨é™ï¼Œå•ä½ A */
+#define MOTOR_ALIGN_CURRENT_TRIP_A    1.5f   /* è½¬å­å¯¹é½é˜¶æ®µ */
+#define MOTOR_RUN_CURRENT_TRIP_A      1.5f   /* æ­£å¸¸è¿è¡Œé˜¶æ®µï¼Œæš‚æ²¿ç”¨è°ƒè¯•å€¼ */
 
 
-/* Èí¼şµ÷ÊÔÃÅÏŞ£ºÁ¬Ğø 2 ms Ã»ÓĞÊÕµ½ÓĞĞ§µÄË«ADC²ÉÑù */
+/* è½¯ä»¶è°ƒè¯•é—¨é™ï¼šè¿ç»­ 2 ms æ²¡æœ‰æ”¶åˆ°æœ‰æ•ˆçš„åŒADCé‡‡æ · */
 #define MOTOR_CURRENT_SAMPLE_TIMEOUT_MS    2U
 
 #define MOTOR_ALIGNMENT_ONLY    0U
 
-/* ¶Â×ªÅĞ¶Ï²ÎÊı */
+/* å µè½¬åˆ¤æ–­å‚æ•° */
 #define MOTOR_STALL_MIN_REFERENCE_RPM   300
 #define MOTOR_STALL_MAX_ACTUAL_RPM       50
 #define MOTOR_STALL_TIMEOUT_MS          800U
 
-/* ÉèÖÃ»úĞµÁãµãÊ±ÔÊĞíµÄ×î´ó²ĞÓà×ªËÙ */
+/* è®¾ç½®æœºæ¢°é›¶ç‚¹æ—¶å…è®¸çš„æœ€å¤§æ®‹ä½™è½¬é€Ÿ */
 #define MOTOR_ZERO_MAX_SPEED_RPM    5
 
 
 
-//´ú±í£º
-//µ±Ç°²âÊÔ×î¸ßÏŞÖÆÎª¡À1000 rpm£»
-//Ã¿10 msµ÷ÕûÒ»´Î£»
-//Ã¿´Îµ÷Õû5 rpm£»
-//¼Ó¼õËÙĞ±ÂÊÔ¼Îª500 rpm/s¡£
+//ä»£è¡¨ï¼š
+//å½“å‰æµ‹è¯•æœ€é«˜é™åˆ¶ä¸ºÂ±1000 rpmï¼›
+//æ¯10 msè°ƒæ•´ä¸€æ¬¡ï¼›(ä¸‹é¢10Uæ”¹ä¸º1Uï¼Œä»£è¡¨æ–œå¡å‡½æ•°1msæ”¹åŠ¨5rpm)
+//æ¯æ¬¡è°ƒæ•´5 rpmï¼›
+//åŠ å‡é€Ÿæ–œç‡çº¦ä¸º500 rpm/sã€‚
 #define MOTOR_TEST_SPEED_LIMIT_RPM    3000
-#define MOTOR_SPEED_RAMP_PERIOD_MS    10U
+#define MOTOR_SPEED_RAMP_PERIOD_MS    1U
 
 
-/* ³¬ËÙ±£»¤²ÎÊı£ºµ±Ç°ÃüÁîÉÏÏŞ1000 rpm£¬Áô20%ÓàÁ¿ */
+/* è¶…é€Ÿä¿æŠ¤å‚æ•°ï¼šå½“å‰å‘½ä»¤ä¸Šé™1000 rpmï¼Œç•™20%ä½™é‡ */
 #define MOTOR_OVERSPEED_TRIP_RPM       3300
 #define MOTOR_OVERSPEED_TIMEOUT_MS       100U
 
@@ -59,107 +59,130 @@
 #define MOTOR_BUS_TIMEOUT_MS  50U
 
 
+	/* ä½ç½®ç¯æ¯10msè¿è¡Œä¸€æ¬¡ï¼Œå³100Hz */
+#define MOTOR_POSITION_LOOP_PERIOD_MS       10U
+
+/* ä½ç½®è¯¯å·®æ¯1Â°äº§ç”Ÿ2rpmé€Ÿåº¦æŒ‡ä»¤ */
+#define MOTOR_POSITION_KP_RPM_PER_DEG       2.0f
+
+/* ä½ç½®æ¨¡å¼åˆæœŸæœ€é«˜åªå…è®¸300rpm */
+#define MOTOR_POSITION_SPEED_LIMIT_RPM      300
+
+/* ä½ç½®è¯¯å·®è¿›å…¥Â±1Â°åï¼Œé€Ÿåº¦æŒ‡ä»¤è®¾ä¸º0 */
+#define MOTOR_POSITION_TOLERANCE_DEG        1.0f
+
+
 
 static volatile uint32_t last_current_sample_tick = 0U;
 static volatile uint8_t current_sample_received = 0U;
 
-/* Èí¼ş¼ì²âµ½ÏàµçÁ÷Òì³£ºóÖÃ1£¬Ä¿Ç°¸´Î»ºóÇå³ı */
+/* è½¯ä»¶æ£€æµ‹åˆ°ç›¸ç”µæµå¼‚å¸¸åç½®1ï¼Œç›®å‰å¤ä½åæ¸…é™¤ */
 static volatile uint8_t current_trip_latched = 0U;
 
 static uint32_t calibration_start_tick = 0U;
 static uint8_t calibration_pending = 0U;
 
-/* Ò»µ©¼ì²âµ½¹ÊÕÏ¾ÍÖÃ 1£¬±¾½×¶Î½öÔÚÏµÍ³¸´Î»ºóÇåÁã */
+/* ä¸€æ—¦æ£€æµ‹åˆ°æ•…éšœå°±ç½® 1ï¼Œæœ¬é˜¶æ®µä»…åœ¨ç³»ç»Ÿå¤ä½åæ¸…é›¶ */
 static volatile uint8_t driver_fault_latched = 0U;
 
-/* ¶Â×ª¹ÊÕÏËø´æ */
+/* å µè½¬æ•…éšœé”å­˜ */
 static volatile uint8_t stall_fault_latched = 0U;
 
-/* ¶Â×ª¼ÆÊ±×´Ì¬ */
+/* å µè½¬è®¡æ—¶çŠ¶æ€ */
 static uint8_t stall_timer_active = 0U;
 static uint32_t stall_start_tick = 0U;
 
 
-/* ³¬ËÙ¹ÊÕÏËø´æ */
+/* è¶…é€Ÿæ•…éšœé”å­˜ */
 static volatile uint8_t overspeed_fault_latched = 0U;
 
-/* ³¬ËÙ³ÖĞøÊ±¼äÅĞ¶Ï */
+/* è¶…é€ŸæŒç»­æ—¶é—´åˆ¤æ–­ */
 static uint8_t overspeed_timer_active = 0U;
 static uint32_t overspeed_start_tick = 0U;
 
-/* ×î½üÒ»´ÎDRV8301Ó²¼ş¹ÊÕÏÏêÇé */
+/* æœ€è¿‘ä¸€æ¬¡DRV8301ç¡¬ä»¶æ•…éšœè¯¦æƒ… */
 static DRV8301_FaultStatus latest_driver_fault_status;
 
-/* ÊÇ·ñÒÑ¾­³É¹¦¶ÁÈ¡µ½¹ÊÕÏÏêÇé */
+/* æ˜¯å¦å·²ç»æˆåŠŸè¯»å–åˆ°æ•…éšœè¯¦æƒ… */
 static volatile uint8_t driver_fault_status_valid = 0U;
 
 
-/* Ó¦ÓÃ²ãÊÕµ½ÓĞĞ§²ÉÑùµÄÀÛ¼Æ´ÎÊı */
+/* åº”ç”¨å±‚æ”¶åˆ°æœ‰æ•ˆé‡‡æ ·çš„ç´¯è®¡æ¬¡æ•° */
 static volatile uint32_t current_sample_callback_count = 0U;
 
-/* ±£´æ×î½üÒ»´Î¶ÁÈ¡³É¹¦µÄÄ¸ÏßµçÑ¹£¬µ¥Î»V */
+/* ä¿å­˜æœ€è¿‘ä¸€æ¬¡è¯»å–æˆåŠŸçš„æ¯çº¿ç”µå‹ï¼Œå•ä½V */
 static volatile float latest_bus_voltage = 0.0f;
 
 
-static volatile uint32_t last_bus_success_tick = 0U;//±£´æ×î½üÒ»´Î¶ÁÈ¡³É¹¦µÄºÁÃëÊ±¿Ì
-static volatile uint8_t bus_sample_received = 0U;//ÓÃÀ´Çø·Ö¡°ÉÏµçºó»¹Ã»¶Áµ½¹ıÊı¾İ¡±ºÍ¡°ÒÑ¾­³É¹¦¶Áµ½¹ıÊı¾İ¡±¡£
+static volatile uint32_t last_bus_success_tick = 0U;//ä¿å­˜æœ€è¿‘ä¸€æ¬¡è¯»å–æˆåŠŸçš„æ¯«ç§’æ—¶åˆ»
+static volatile uint8_t bus_sample_received = 0U;//ç”¨æ¥åŒºåˆ†â€œä¸Šç”µåè¿˜æ²¡è¯»åˆ°è¿‡æ•°æ®â€å’Œâ€œå·²ç»æˆåŠŸè¯»åˆ°è¿‡æ•°æ®â€ã€‚
 
 static volatile uint8_t bus_sample_fresh = 0U;
 
-/* Èí¼şÔËĞĞÇëÇó£º0=Í£Ö¹£¬1=ÇëÇóÔËĞĞ */
+/* è½¯ä»¶è¿è¡Œè¯·æ±‚ï¼š0=åœæ­¢ï¼Œ1=è¯·æ±‚è¿è¡Œ */
 static volatile uint8_t control_run_requested = 0U;
 
-/* DRV8301ÊÇ·ñÒÑÍê³ÉÅäÖÃ¼°¶Á»Ø¼ì²é */
+/* DRV8301æ˜¯å¦å·²å®Œæˆé…ç½®åŠè¯»å›æ£€æŸ¥ */
 static volatile uint8_t driver_config_ready = 0U;
 
 static volatile int16_t speed_target_rpm = 0;
 static uint32_t last_speed_ramp_tick = 0U;
 
-/* ÕıÔÚÖ´ĞĞÕı³£¼õËÙÍ£»ú */
+/* æ­£åœ¨æ‰§è¡Œæ­£å¸¸å‡é€Ÿåœæœº */
 static volatile uint8_t normal_stop_in_progress = 0U;
 
 volatile MotorControl_CurrentTripSnapshot
     current_trip_snapshot = {0};
 	
+/* 1ï¼šå½“å‰å¤„äºä½ç½®æ§åˆ¶æ¨¡å¼ */
+static volatile uint8_t position_control_enabled = 0U;
+
+/* ç›¸å¯¹äºZEROé›¶ç‚¹çš„ç›®æ ‡ç´¯è®¡æœºæ¢°è§’åº¦ */
+static volatile int32_t position_target_deg = 0;
+
+/* ä¸Šä¸€æ¬¡ä½ç½®ç¯è¿è¡Œæ—¶é—´ */
+static uint32_t last_position_control_tick = 0U;	
+
+	
 	
 	/*
- * µ÷ÊÔÓÃÍ£»úÔ­Òò£º
- * 0£ºÃ»ÓĞÒì³£Í£»ú
- * 1£ºDRV8301¹ÊÕÏ
- * 2£ºµçÁ÷×ª»»Ê§°Ü
- * 3£ºÄ¸Ïß²ÉÑù³¬Ê±
- * 4£ºÄ¸ÏßµçÑ¹Ô½½ç
- * 5£ºÇı¶¯Æ÷Î´×¼±¸ºÃ
- * 6£ºÈí¼ş¹ıÁ÷
- * 7£ºÄ£ĞÍĞ£×¼Ê§°Ü
- * 8£ºPWMÕ¼¿Õ±ÈÎŞĞ§
- * 9£ºµçÁ÷²ÉÑù³¬Ê±
+ * è°ƒè¯•ç”¨åœæœºåŸå› ï¼š
+ * 0ï¼šæ²¡æœ‰å¼‚å¸¸åœæœº
+ * 1ï¼šDRV8301æ•…éšœ
+ * 2ï¼šç”µæµè½¬æ¢å¤±è´¥
+ * 3ï¼šæ¯çº¿é‡‡æ ·è¶…æ—¶
+ * 4ï¼šæ¯çº¿ç”µå‹è¶Šç•Œ
+ * 5ï¼šé©±åŠ¨å™¨æœªå‡†å¤‡å¥½
+ * 6ï¼šè½¯ä»¶è¿‡æµ
+ * 7ï¼šæ¨¡å‹æ ¡å‡†å¤±è´¥
+ * 8ï¼šPWMå ç©ºæ¯”æ— æ•ˆ
+ * 9ï¼šç”µæµé‡‡æ ·è¶…æ—¶
  */
 volatile uint8_t motor_stop_reason = 0U;
 
 
 /*
- * ¸´Î»µ±Ç°°æ±¾Ä£ĞÍµÄÄÚ²¿×´Ì¬¡£
- * µ÷ÓÃÇ°±ØĞëÍ£Ö¹¿ØÖÆ¼ÆËã£¬²¢¹Ø±Õ¹¦ÂÊÊä³ö¡£
- * ½öÓÃÓÚ³õÊ¼»¯»òºóĞøÆô¶¯×¼±¸£¬²»ÔÚÃ¿´Î²ÉÑùÖĞµ÷ÓÃ¡£
+ * å¤ä½å½“å‰ç‰ˆæœ¬æ¨¡å‹çš„å†…éƒ¨çŠ¶æ€ã€‚
+ * è°ƒç”¨å‰å¿…é¡»åœæ­¢æ§åˆ¶è®¡ç®—ï¼Œå¹¶å…³é—­åŠŸç‡è¾“å‡ºã€‚
+ * ä»…ç”¨äºåˆå§‹åŒ–æˆ–åç»­å¯åŠ¨å‡†å¤‡ï¼Œä¸åœ¨æ¯æ¬¡é‡‡æ ·ä¸­è°ƒç”¨ã€‚
  */
 static void MotorControl_ResetModel(void)
 {
-    /* Çå³ıÄ£ĞÍÖĞ¼äĞÅºÅºÍÀúÊ·×´Ì¬ */
+    /* æ¸…é™¤æ¨¡å‹ä¸­é—´ä¿¡å·å’Œå†å²çŠ¶æ€ */
     memset(&PMSM_MC_B, 0, sizeof(PMSM_MC_B));
     memset(&PMSM_MC_DW, 0, sizeof(PMSM_MC_DW));
 
-    /* ¸´Î»Ä£ĞÍÊ±¼äºÍ´íÎó×´Ì¬ */
+    /* å¤ä½æ¨¡å‹æ—¶é—´å’Œé”™è¯¯çŠ¶æ€ */
     PMSM_MC_M->Timing.clockTick0 = 0U;
     rtmSetErrorStatus(PMSM_MC_M, NULL);
 
-    /* »Ö¸´Ä£ĞÍÒªÇóµÄ³õÊ¼Öµ */
+    /* æ¢å¤æ¨¡å‹è¦æ±‚çš„åˆå§‹å€¼ */
     PMSM_MC_initialize();
 	
-	/* Ä£ĞÍ³õÊ¼»¯ºó£¬Ä¬ÈÏ²»ÔÊĞíÔËĞĞ */
+	/* æ¨¡å‹åˆå§‹åŒ–åï¼Œé»˜è®¤ä¸å…è®¸è¿è¡Œ */
 	MotorRunEnable = 0U;
 
-    /* Çå³ıÄ¿±ê×ªËÙºÍÉÏÒ»´Î¼ÆËã½á¹û */
+    /* æ¸…é™¤ç›®æ ‡è½¬é€Ÿå’Œä¸Šä¸€æ¬¡è®¡ç®—ç»“æœ */
     MotorSpdRef = 0;
     MotorActSpd = 0.0f;
 
@@ -170,9 +193,9 @@ static void MotorControl_ResetModel(void)
 }
 
 /*
- * ÇëÇóÆô¶¯Èí¼ş¿ØÖÆÁ÷³Ì¡£
- * Ö»ÔÊĞíÔÚÖ÷Ñ­»·ÖĞµ÷ÓÃ£¬²»ÔÚÖĞ¶ÏÖĞµ÷ÓÃ¡£
- * ±¾º¯Êı²»Ê¹ÄÜÇı¶¯°å£¬Ò²²»´ò¿ªPWM¹¦ÂÊÊä³ö¡£
+ * è¯·æ±‚å¯åŠ¨è½¯ä»¶æ§åˆ¶æµç¨‹ã€‚
+ * åªå…è®¸åœ¨ä¸»å¾ªç¯ä¸­è°ƒç”¨ï¼Œä¸åœ¨ä¸­æ–­ä¸­è°ƒç”¨ã€‚
+ * æœ¬å‡½æ•°ä¸ä½¿èƒ½é©±åŠ¨æ¿ï¼Œä¹Ÿä¸æ‰“å¼€PWMåŠŸç‡è¾“å‡ºã€‚
  */
 HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
 {
@@ -180,7 +203,7 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
     HAL_StatusTypeDef status;
 	
 
-    /* Áã×ªËÙ²»×÷ÎªÆô¶¯ÇëÇó */
+    /* é›¶è½¬é€Ÿä¸ä½œä¸ºå¯åŠ¨è¯·æ±‚ */
 	if ((speed_rpm == 0) ||
 		(speed_rpm > MOTOR_TEST_SPEED_LIMIT_RPM) ||
 		(speed_rpm < -MOTOR_TEST_SPEED_LIMIT_RPM))
@@ -188,13 +211,13 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
 		return HAL_ERROR;
 	}
 
-    /* ÒÑÓĞÔËĞĞÇëÇóÊ±£¬²»ÖØ¸´¸´Î»Ä£ĞÍ */
+    /* å·²æœ‰è¿è¡Œè¯·æ±‚æ—¶ï¼Œä¸é‡å¤å¤ä½æ¨¡å‹ */
     if (control_run_requested != 0U)
     {
         return HAL_BUSY;
     }
 
-    /* ¼ì²é¹ÊÕÏ¡¢ÁãÆ«ºÍÄ¸ÏßÌõ¼ş */
+    /* æ£€æŸ¥æ•…éšœã€é›¶åå’Œæ¯çº¿æ¡ä»¶ */
     status = MotorControl_CheckStartConditions();
 
     if (status != HAL_OK)
@@ -202,17 +225,17 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
         return status;
     }
 
-    /* ×¼±¸ÆÚ¼ä±£³Ö¹¦ÂÊÊä³ö¹Ø±Õ */
+    /* å‡†å¤‡æœŸé—´ä¿æŒåŠŸç‡è¾“å‡ºå…³é—­ */
     MotorPWM_DisableOutputs();
 
     /*
-     * µ±Ç°ÔËĞĞÇëÇóÎª0£¬²ÉÑùÖĞ¶Ï²»»áÖ´ĞĞÄ£ĞÍstep£¬
-     * Òò´Ë¿ÉÒÔÔÚÖ÷Ñ­»·ÖĞ¸´Î»Ä£ĞÍÄÚ²¿×´Ì¬¡£
+     * å½“å‰è¿è¡Œè¯·æ±‚ä¸º0ï¼Œé‡‡æ ·ä¸­æ–­ä¸ä¼šæ‰§è¡Œæ¨¡å‹stepï¼Œ
+     * å› æ­¤å¯ä»¥åœ¨ä¸»å¾ªç¯ä¸­å¤ä½æ¨¡å‹å†…éƒ¨çŠ¶æ€ã€‚
      */
     /*
-	* Switch=0£ºÉÏµçºóµÄ³õÊ¼×´Ì¬£¬µÚÒ»´ÎÆô¶¯ĞèÒªÖ´ĞĞĞ£×¼£»
-	* Switch=4£ºÒÑ¾­Íê³ÉĞ£×¼ºóµÄÍ£Ö¹×´Ì¬£¬ÔÙÆô¶¯²»ĞèÒªÖØĞÂĞ£×¼£»
-	* ÆäËû×´Ì¬£ºËµÃ÷ÉÏ´ÎÃ»ÓĞÕı³£Í£Ö¹£¬ÖØĞÂ¸´Î»Ä£ĞÍ¸ü°²È«¡£
+	* Switch=0ï¼šä¸Šç”µåçš„åˆå§‹çŠ¶æ€ï¼Œç¬¬ä¸€æ¬¡å¯åŠ¨éœ€è¦æ‰§è¡Œæ ¡å‡†ï¼›
+	* Switch=4ï¼šå·²ç»å®Œæˆæ ¡å‡†åçš„åœæ­¢çŠ¶æ€ï¼Œå†å¯åŠ¨ä¸éœ€è¦é‡æ–°æ ¡å‡†ï¼›
+	* å…¶ä»–çŠ¶æ€ï¼šè¯´æ˜ä¸Šæ¬¡æ²¡æœ‰æ­£å¸¸åœæ­¢ï¼Œé‡æ–°å¤ä½æ¨¡å‹æ›´å®‰å…¨ã€‚
 	*/
 	if ((PMSM_MC_B.Switch != 0U) &&
 		(PMSM_MC_B.Switch != 4U))
@@ -220,12 +243,12 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
 		MotorControl_ResetModel();
 	}
 
-	/* Ìá½»Æô¶¯ÇëÇóÖ®Ç°ÔİÊ±±£³ÖÄ£ĞÍÍ£Ö¹ */
+	/* æäº¤å¯åŠ¨è¯·æ±‚ä¹‹å‰æš‚æ—¶ä¿æŒæ¨¡å‹åœæ­¢ */
 	MotorRunEnable = 0U;
 
     /*
-     * ÔÙ´Î¼ì²é£¬²¢Ìá½»Æô¶¯ÇëÇó¡£
-     * ·ÀÖ¹Ä£ĞÍ¸´Î»ÆÚ¼ä³öÏÖ¹ÊÕÏºó£¬ÈÔÈ»½ÓÊÜÆô¶¯¡£
+     * å†æ¬¡æ£€æŸ¥ï¼Œå¹¶æäº¤å¯åŠ¨è¯·æ±‚ã€‚
+     * é˜²æ­¢æ¨¡å‹å¤ä½æœŸé—´å‡ºç°æ•…éšœåï¼Œä»ç„¶æ¥å—å¯åŠ¨ã€‚
      */
     primask = __get_PRIMASK();
     __disable_irq();
@@ -235,10 +258,10 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
     if (status == HAL_OK)
     {
         /*
-		* Æô¶¯Ê±ÏÈ±£³ÖÁãËÙ¡£
-		* Íê³É±àÂëÆ÷¶ÔÆë²¢½øÈëSwitch=5ºó£¬ÔÙÖğ½¥Éıµ½Ä¿±êÖµ¡£
+		* å¯åŠ¨æ—¶å…ˆä¿æŒé›¶é€Ÿã€‚
+		* å®Œæˆç¼–ç å™¨å¯¹é½å¹¶è¿›å…¥Switch=5åï¼Œå†é€æ¸å‡åˆ°ç›®æ ‡å€¼ã€‚
 		*/
-		/* ±£´æ×îÖÕÄ¿±ê×ªËÙ */
+		/* ä¿å­˜æœ€ç»ˆç›®æ ‡è½¬é€Ÿ */
 		speed_target_rpm = speed_rpm;
 
 		
@@ -246,12 +269,12 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
 
 		last_speed_ramp_tick = HAL_GetTick();
 		
-		/* ĞÂÒ»´ÎÆô¶¯£¬Çå³ıÉÏÒ»´Îµ÷ÊÔÔ­Òò */
+		/* æ–°ä¸€æ¬¡å¯åŠ¨ï¼Œæ¸…é™¤ä¸Šä¸€æ¬¡è°ƒè¯•åŸå›  */
 		motor_stop_reason = 0U;
 		/*
-		* ÔÊĞíSimulink×´Ì¬»úÔËĞĞ£º
-		* µÚÒ»´ÎÆô¶¯»á´Ó×´Ì¬0½øÈëĞ£×¼£»
-		* Õı³£Í£»úºóÔÙÆô¶¯»á´Ó×´Ì¬4Ö±½Ó½øÈë×´Ì¬5¡£
+		* å…è®¸SimulinkçŠ¶æ€æœºè¿è¡Œï¼š
+		* ç¬¬ä¸€æ¬¡å¯åŠ¨ä¼šä»çŠ¶æ€0è¿›å…¥æ ¡å‡†ï¼›
+		* æ­£å¸¸åœæœºåå†å¯åŠ¨ä¼šä»çŠ¶æ€4ç›´æ¥è¿›å…¥çŠ¶æ€5ã€‚
 		*/
 		MotorRunEnable = 1U;
 		control_run_requested = 1U;
@@ -264,23 +287,23 @@ HAL_StatusTypeDef MotorControl_RequestStart(int16_t speed_rpm)
 
 void MotorControl_Init(void)
 {
-    /* ÉÏµç³õÊ¼»¯½×¶Î£¬±£³ÖÍ£Ö¹ */
+    /* ä¸Šç”µåˆå§‹åŒ–é˜¶æ®µï¼Œä¿æŒåœæ­¢ */
     MotorControl_Stop();
 
-    /* ÍêÕû¸´Î»Ä£ĞÍÄÚ²¿×´Ì¬ */
+    /* å®Œæ•´å¤ä½æ¨¡å‹å†…éƒ¨çŠ¶æ€ */
     MotorControl_ResetModel();
 
-    /* ¸øÄ£ĞÍÌá¹©µ±Ç°±àÂëÆ÷¼ÆÊı */
+    /* ç»™æ¨¡å‹æä¾›å½“å‰ç¼–ç å™¨è®¡æ•° */
     Ecode_Cnt = Encoder_GetCount();
 }
 
 void MotorControl_UpdateInputs(void)
 {
-    /* Ó²¼ş¼ÆÊı´«¸øÄ£ĞÍ */
+    /* ç¡¬ä»¶è®¡æ•°ä¼ ç»™æ¨¡å‹ */
     Ecode_Cnt = Encoder_GetCount();
 
     /*
-     * ºóĞøÔÚÕâÀï²¹³ä£º
+     * åç»­åœ¨è¿™é‡Œè¡¥å……ï¼š
      * ACurrent_Sample
      * BCurrent_Sample
      * CCurrent_Sample
@@ -288,7 +311,7 @@ void MotorControl_UpdateInputs(void)
      */
 }
 
-/* ½«Á½ÏàADCÔ­Ê¼Öµ×ª»»ÎªÈıÏàµçÁ÷£¬¸üĞÂËã·¨ÊäÈë */
+/* å°†ä¸¤ç›¸ADCåŸå§‹å€¼è½¬æ¢ä¸ºä¸‰ç›¸ç”µæµï¼Œæ›´æ–°ç®—æ³•è¾“å…¥ */
 HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
     uint16_t raw_u,
     uint16_t raw_v)
@@ -303,11 +326,11 @@ HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
 
     if (status != HAL_OK)
     {
-        /* ÁãÆ«Î´×¼±¸ºÃµÈÇé¿öÏÂ£¬²»¸üĞÂËã·¨ÊäÈë */
+        /* é›¶åæœªå‡†å¤‡å¥½ç­‰æƒ…å†µä¸‹ï¼Œä¸æ›´æ–°ç®—æ³•è¾“å…¥ */
         return status;
     }
 
-    /* µ¥Î»£ºA£¬ÓëSimulinkËã·¨ÊäÈë±£³ÖÒ»ÖÂ */
+    /* å•ä½ï¼šAï¼Œä¸Simulinkç®—æ³•è¾“å…¥ä¿æŒä¸€è‡´ */
     ACurrent_Sample = currents.iu;
     BCurrent_Sample = currents.iv;
     CCurrent_Sample = currents.iw;
@@ -319,8 +342,8 @@ HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
 static void MotorControl_CaptureCurrentTripSnapshot(void)
 {
     /*
-     * ±ØĞëÔÚMotorControl_Stop()Ö®Ç°µ÷ÓÃ£¬
-     * ·ñÔò²Î¿¼ËÙ¶ÈºÍÔËĞĞ×´Ì¬¿ÉÄÜÒÑ¾­±»Çå³ı¡£
+     * å¿…é¡»åœ¨MotorControl_Stop()ä¹‹å‰è°ƒç”¨ï¼Œ
+     * å¦åˆ™å‚è€ƒé€Ÿåº¦å’Œè¿è¡ŒçŠ¶æ€å¯èƒ½å·²ç»è¢«æ¸…é™¤ã€‚
      */
     current_trip_snapshot.ia = ACurrent_Sample;
     current_trip_snapshot.ib = BCurrent_Sample;
@@ -341,21 +364,21 @@ static void MotorControl_CaptureCurrentTripSnapshot(void)
     current_trip_snapshot.valid = 1U;
 }
 
-/* ÓÉADC²ÉÑùÖĞ¶Ïµ÷ÓÃ£¬ÔËĞĞÆµÂÊÔ¼16kHz */
+/* ç”±ADCé‡‡æ ·ä¸­æ–­è°ƒç”¨ï¼Œè¿è¡Œé¢‘ç‡çº¦16kHz */
 void MotorADC_InjectedSampleCallback(
     uint16_t raw_u,
     uint16_t raw_v)
 {
 	float current_trip_a;
 	uint32_t now;
-    /* ÏÈ¼ÆÊı£¬¼´Ê¹Î´Ğ£×¼£¬Ò²ÄÜÑéÖ¤»Øµ÷ÒÑ½øÈë */
+    /* å…ˆè®¡æ•°ï¼Œå³ä½¿æœªæ ¡å‡†ï¼Œä¹Ÿèƒ½éªŒè¯å›è°ƒå·²è¿›å…¥ */
     current_sample_callback_count++;
-	now = HAL_GetTick();                /* ¶ÁÈ¡µ±Ç°ºÁÃëÊı */
-    last_current_sample_tick = now;     /* ¼ÇÂ¼×î½üÒ»´ÎÓĞĞ§µçÁ÷²ÉÑùµÄÊ±¿Ì */
-    current_sample_received = 1U;       /* ±ê¼ÇÒÑ¾­ÊÕµ½¹ıÓĞĞ§²ÉÑù */
+	now = HAL_GetTick();                /* è¯»å–å½“å‰æ¯«ç§’æ•° */
+    last_current_sample_tick = now;     /* è®°å½•æœ€è¿‘ä¸€æ¬¡æœ‰æ•ˆç”µæµé‡‡æ ·çš„æ—¶åˆ» */
+    current_sample_received = 1U;       /* æ ‡è®°å·²ç»æ”¶åˆ°è¿‡æœ‰æ•ˆé‡‡æ · */
 	
 	
-	/* Çı¶¯ÅäÖÃÍê³Éºó£¬³ÖĞø¼à²âFAULT²¢Ëø´æ¹ÊÕÏ */
+	/* é©±åŠ¨é…ç½®å®Œæˆåï¼ŒæŒç»­ç›‘æµ‹FAULTå¹¶é”å­˜æ•…éšœ */
 	if ((driver_config_ready != 0U) &&
 		(DRV8301_IsFaultActive() != 0U))
 	{
@@ -368,7 +391,7 @@ void MotorADC_InjectedSampleCallback(
 		return;
 	}
 	
-	/* ĞÂÔö£º¸üĞÂËã·¨Ê¹ÓÃµÄ±àÂëÆ÷¼ÆÊı */
+	/* æ–°å¢ï¼šæ›´æ–°ç®—æ³•ä½¿ç”¨çš„ç¼–ç å™¨è®¡æ•° */
     Ecode_Cnt = Encoder_GetCount();
 	
 
@@ -384,7 +407,7 @@ void MotorADC_InjectedSampleCallback(
 		bus_sample_fresh = 0U;
 	}
 
-	/* µçÁ÷»»ËãÊ§°Ü£º¹Ø±Õ¹¦ÂÊÊä³ö£¬½áÊø±¾´Î´¦Àí */
+	/* ç”µæµæ¢ç®—å¤±è´¥ï¼šå…³é—­åŠŸç‡è¾“å‡ºï¼Œç»“æŸæœ¬æ¬¡å¤„ç† */
 	if (MotorControl_UpdatePhaseCurrents(raw_u, raw_v)
 		!= HAL_OK)
 	{
@@ -393,7 +416,7 @@ void MotorADC_InjectedSampleCallback(
 		return;
 	}
 
-	/* Ä¸ÏßÊı¾İÉĞÎ´ÊÕµ½»òÒÑ³¬Ê±£º¹Ø±Õ¹¦ÂÊÊä³ö */
+	/* æ¯çº¿æ•°æ®å°šæœªæ”¶åˆ°æˆ–å·²è¶…æ—¶ï¼šå…³é—­åŠŸç‡è¾“å‡º */
 	if (bus_sample_fresh == 0U)
 	{
 		motor_stop_reason = 3U;
@@ -401,7 +424,7 @@ void MotorADC_InjectedSampleCallback(
 		return;
 	}
 	
-	/* Ä¸ÏßµçÑ¹³¬³öÔÊĞí·¶Î§£¬³·ÏúÔËĞĞÇëÇó²¢¹Ø±ÕÊä³ö */
+	/* æ¯çº¿ç”µå‹è¶…å‡ºå…è®¸èŒƒå›´ï¼Œæ’¤é”€è¿è¡Œè¯·æ±‚å¹¶å…³é—­è¾“å‡º */
 	if (!((VBus_Sample >= MOTOR_BUS_MIN_VOLTAGE_V) &&
 		(VBus_Sample <= MOTOR_BUS_MAX_VOLTAGE_V)))
 	{
@@ -409,7 +432,7 @@ void MotorADC_InjectedSampleCallback(
 		MotorControl_Stop();
 		return;
 	}
-	/* Çı¶¯ÉĞÎ´ÅäÖÃÍê³É£¬²»ÔÊĞíÖ´ĞĞ¿ØÖÆËã·¨ */
+	/* é©±åŠ¨å°šæœªé…ç½®å®Œæˆï¼Œä¸å…è®¸æ‰§è¡Œæ§åˆ¶ç®—æ³• */
 	if (driver_config_ready == 0U)
 	{
 		motor_stop_reason = 5U;
@@ -420,12 +443,12 @@ void MotorADC_InjectedSampleCallback(
 	
 	
 	/*
-	 * Ö»ÓĞ´æÔÚÔËĞĞÇëÇóÊ±£¬²ÅÖ´ĞĞÈí¼ş¹ıÁ÷±£»¤¡£
-	 * Í£Ö¹×´Ì¬²»½øĞĞ¹ıÁ÷ÅĞ¶Ï£¬±ÜÃâÁãµãÔëÉùÎó´¥·¢¡£
+	 * åªæœ‰å­˜åœ¨è¿è¡Œè¯·æ±‚æ—¶ï¼Œæ‰æ‰§è¡Œè½¯ä»¶è¿‡æµä¿æŠ¤ã€‚
+	 * åœæ­¢çŠ¶æ€ä¸è¿›è¡Œè¿‡æµåˆ¤æ–­ï¼Œé¿å…é›¶ç‚¹å™ªå£°è¯¯è§¦å‘ã€‚
 	 */
 	if (control_run_requested != 0U)
 	{
-		/* Switch == 5 ±íÊ¾Ä£ĞÍÒÑ½øÈëÕı³£±Õ»·ÔËĞĞ */
+		/* Switch == 5 è¡¨ç¤ºæ¨¡å‹å·²è¿›å…¥æ­£å¸¸é—­ç¯è¿è¡Œ */
 		if (PMSM_MC_B.Switch == 5U)
 		{
 			current_trip_a = MOTOR_RUN_CURRENT_TRIP_A;
@@ -435,7 +458,7 @@ void MotorADC_InjectedSampleCallback(
 			current_trip_a = MOTOR_ALIGN_CURRENT_TRIP_A;
 		}
 
-		/* ÈÎÒâÒ»Ïà³¬¹ıÔÊĞí·¶Î§£¬Ëø´æ¹ÊÕÏ²¢Á¢¼´Í£»ú */
+		/* ä»»æ„ä¸€ç›¸è¶…è¿‡å…è®¸èŒƒå›´ï¼Œé”å­˜æ•…éšœå¹¶ç«‹å³åœæœº */
 		if (!((ACurrent_Sample >= -current_trip_a) &&
 			  (ACurrent_Sample <=  current_trip_a) &&
 			  (BCurrent_Sample >= -current_trip_a) &&
@@ -444,8 +467,8 @@ void MotorADC_InjectedSampleCallback(
 			  (CCurrent_Sample <=  current_trip_a)))
 		{
 			/*
-			 * Ö»±£´æµÚÒ»´Î¹ıÁ÷µÄÊı¾İ£¬
-			 * ·ÀÖ¹ºóĞø²ÉÑù¸²¸Ç¹ÊÕÏÏÖ³¡¡£
+			 * åªä¿å­˜ç¬¬ä¸€æ¬¡è¿‡æµçš„æ•°æ®ï¼Œ
+			 * é˜²æ­¢åç»­é‡‡æ ·è¦†ç›–æ•…éšœç°åœºã€‚
 			 */
 			if (current_trip_latched == 0U)
 			{
@@ -462,27 +485,27 @@ void MotorADC_InjectedSampleCallback(
 
 
 	/*
-	 * ÎŞÂÛµç»úÔËĞĞ»¹ÊÇÍ£Ö¹£¬¶¼³ÖĞøÖ´ĞĞÄ£ĞÍ¡£
+	 * æ— è®ºç”µæœºè¿è¡Œè¿˜æ˜¯åœæ­¢ï¼Œéƒ½æŒç»­æ‰§è¡Œæ¨¡å‹ã€‚
 	 *
-	 * Í£Ö¹×´Ì¬ÏÂ£º
-	 * MotorRunEnable = 0£»
-	 * Ä£ĞÍ±£³Ö»ò½øÈëSwitch = 4£»
-	 * µ«ÄÚ²¿±àÂëÆ÷²âËÙÈÔÈ»³ÖĞø¸üĞÂ¡£
+	 * åœæ­¢çŠ¶æ€ä¸‹ï¼š
+	 * MotorRunEnable = 0ï¼›
+	 * æ¨¡å‹ä¿æŒæˆ–è¿›å…¥Switch = 4ï¼›
+	 * ä½†å†…éƒ¨ç¼–ç å™¨æµ‹é€Ÿä»ç„¶æŒç»­æ›´æ–°ã€‚
 	 */
 	PMSM_MC_step();
 
 
 	/*
-	 * µ±Ç°Ã»ÓĞÔËĞĞÇëÇó£º
-	 * Ä£ĞÍ¿ÉÒÔ¼ÌĞø¼ÆËãºÍ¸üĞÂ±àÂëÆ÷²âËÙ£¬
-	 * µ«±ØĞë±£Ö¤TIM1Ö÷Êä³ö¹Ø±Õ¡£
+	 * å½“å‰æ²¡æœ‰è¿è¡Œè¯·æ±‚ï¼š
+	 * æ¨¡å‹å¯ä»¥ç»§ç»­è®¡ç®—å’Œæ›´æ–°ç¼–ç å™¨æµ‹é€Ÿï¼Œ
+	 * ä½†å¿…é¡»ä¿è¯TIM1ä¸»è¾“å‡ºå…³é—­ã€‚
 	 */
 	if (control_run_requested == 0U)
 	{
 		MotorPWM_DisableOutputs();
 		return;
 	}
-	/* ĞÂÔö£ºÄ£ĞÍ½øÈë CalFailed£¬½áÊø±¾´ÎÆô¶¯ÇëÇó */
+	/* æ–°å¢ï¼šæ¨¡å‹è¿›å…¥ CalFailedï¼Œç»“æŸæœ¬æ¬¡å¯åŠ¨è¯·æ±‚ */
 	if (PMSM_MC_B.Switch == 3U)
 	{
 		motor_stop_reason = 7U;
@@ -490,7 +513,7 @@ void MotorADC_InjectedSampleCallback(
 		return;
 	}
 	
-//	/* Ä£ĞÍÒÑ¾­Íê³ÉÕı³£Í£»ú£¬Çå³ıÓ¦ÓÃ²ãÔËĞĞ×´Ì¬ */
+//	/* æ¨¡å‹å·²ç»å®Œæˆæ­£å¸¸åœæœºï¼Œæ¸…é™¤åº”ç”¨å±‚è¿è¡ŒçŠ¶æ€ */
 //	if (PMSM_MC_B.Switch == 4U)
 //	{
 //		MotorControl_Stop();
@@ -499,8 +522,8 @@ void MotorADC_InjectedSampleCallback(
 //	
 //	
 	/*
-	* Ê×´ÎÉÏµç²âÊÔÖ»Ö´ĞĞ±àÂëÆ÷¶ÔÆë¡£
-	* Switch == 5 ±íÊ¾¶ÔÆë³É¹¦£¬¼´½«½øÈëÕı³£±Õ»·¡£
+	* é¦–æ¬¡ä¸Šç”µæµ‹è¯•åªæ‰§è¡Œç¼–ç å™¨å¯¹é½ã€‚
+	* Switch == 5 è¡¨ç¤ºå¯¹é½æˆåŠŸï¼Œå³å°†è¿›å…¥æ­£å¸¸é—­ç¯ã€‚
 	*/
 	if ((MOTOR_ALIGNMENT_ONLY != 0U) &&
 		(PMSM_MC_B.Switch == 5U))
@@ -510,56 +533,56 @@ void MotorADC_InjectedSampleCallback(
 	}
 	
 
-	/* Ä£ĞÍÎ´ÔÊĞí¹¦ÂÊÊä³ö£º±£³Ö PWM ¹Ø±Õ */
-	//SD_MosCtrËã·¨Êä³öµÄ¹¦ÂÊÊä³öÊ¹ÄÜĞÅºÅ£¬²»ÊÇµç»ú×ªËÙ
+	/* æ¨¡å‹æœªå…è®¸åŠŸç‡è¾“å‡ºï¼šä¿æŒ PWM å…³é—­ */
+	//SD_MosCtrç®—æ³•è¾“å‡ºçš„åŠŸç‡è¾“å‡ºä½¿èƒ½ä¿¡å·ï¼Œä¸æ˜¯ç”µæœºè½¬é€Ÿ
 	if (SD_MosCtr == 0U)
 	{
 		MotorPWM_DisableOutputs();
 		return;
 	}
 
-	/* ½«Ëã·¨¼ÆËãµÄÈıÏàÕ¼¿Õ±ÈĞ´Èë PWM ±È½Ï¼Ä´æÆ÷ */
+	/* å°†ç®—æ³•è®¡ç®—çš„ä¸‰ç›¸å ç©ºæ¯”å†™å…¥ PWM æ¯”è¾ƒå¯„å­˜å™¨ */
 	if (MotorPWM_SetDuty(
 			UVoltage_PWM,
 			VVoltage_PWM,
 			WVoltage_PWM) != HAL_OK)
 	{
 		motor_stop_reason = 8U;
-		/* Õ¼¿Õ±ÈÎŞĞ§»ò¶¨Ê±Æ÷ÅäÖÃÒì³££¬³·ÏúÔËĞĞÇëÇó */
+		/* å ç©ºæ¯”æ— æ•ˆæˆ–å®šæ—¶å™¨é…ç½®å¼‚å¸¸ï¼Œæ’¤é”€è¿è¡Œè¯·æ±‚ */
 		MotorControl_Stop();
 		return;
 	}
 
-	/* Ç°ÃæµÄ¹ÊÕÏ¡¢²ÉÑù¡¢ÔËĞĞÇëÇó¼°SD_MosCtr¼ì²é¾ùÒÑÍ¨¹ı */
+	/* å‰é¢çš„æ•…éšœã€é‡‡æ ·ã€è¿è¡Œè¯·æ±‚åŠSD_MosCtræ£€æŸ¥å‡å·²é€šè¿‡ */
 	if (MOTOR_PWM_OUTPUT_ALLOWED != 0U)
 	{
 		MotorPWM_RequestOutputs();
 	}
 
 	/*
-	* ±¾²½Ö»¸üĞÂ±È½Ï¼Ä´æÆ÷¡£
-	* ÉĞÎ´¿ªÆô TIM1 µÄ¹¦ÂÊÊä³ö¡£
+	* æœ¬æ­¥åªæ›´æ–°æ¯”è¾ƒå¯„å­˜å™¨ã€‚
+	* å°šæœªå¼€å¯ TIM1 çš„åŠŸç‡è¾“å‡ºã€‚
 	*/
 
 	/*
-	* Ëã·¨½á¹û±£´æÔÚ£º
+	* ç®—æ³•ç»“æœä¿å­˜åœ¨ï¼š
 	* UVoltage_PWM
 	* VVoltage_PWM
 	* WVoltage_PWM
 	* SD_MosCtr
 	*
-	* ÏÂÒ»²½ÔÙ´¦ÀíÕâĞ©Êä³ö¡£
+	* ä¸‹ä¸€æ­¥å†å¤„ç†è¿™äº›è¾“å‡ºã€‚
 	*/
 }
 
-//ÔÚ motor_control.c ÖĞÔö¼Ó¶ÁÈ¡º¯Êı
+//åœ¨ motor_control.c ä¸­å¢åŠ è¯»å–å‡½æ•°
 uint32_t MotorControl_GetCurrentSampleCount(void)
 {
     return current_sample_callback_count;
 }
 
 
-/* Ö÷Ñ­»·µ÷ÓÃ£º»»Ëã²¢±£´æÄ¸ÏßµçÑ¹ */
+/* ä¸»å¾ªç¯è°ƒç”¨ï¼šæ¢ç®—å¹¶ä¿å­˜æ¯çº¿ç”µå‹ */
 HAL_StatusTypeDef MotorControl_UpdateBusVoltage(uint16_t raw)
 {
     float voltage;
@@ -574,7 +597,7 @@ HAL_StatusTypeDef MotorControl_UpdateBusVoltage(uint16_t raw)
     voltage = MotorADC_BusRawToVoltage(raw);
     tick = HAL_GetTick();
 
-    /* ±£Ö¤²ÉÑù»Øµ÷¿´µ½µÄµçÑ¹ºÍÊ±¼äÊôÓÚÍ¬Ò»´Î¸üĞÂ */
+    /* ä¿è¯é‡‡æ ·å›è°ƒçœ‹åˆ°çš„ç”µå‹å’Œæ—¶é—´å±äºåŒä¸€æ¬¡æ›´æ–° */
     primask = __get_PRIMASK();
     __disable_irq();
 
@@ -587,76 +610,85 @@ HAL_StatusTypeDef MotorControl_UpdateBusVoltage(uint16_t raw)
     return HAL_OK;
 }
 
-/* ³·ÏúÔËĞĞÇëÇó£¬²¢¹Ø±Õ¹¦ÂÊÊä³ö */
+/* æ’¤é”€è¿è¡Œè¯·æ±‚ï¼Œå¹¶å…³é—­åŠŸç‡è¾“å‡º */
 void MotorControl_Stop(void)
 {
     uint32_t primask = __get_PRIMASK();
 
     __disable_irq();
 	
-	/* ÎŞÂÛÕı³£Í£»ú»¹ÊÇ¹ÊÕÏÍ£»ú£¬¶¼È¡ÏûÄ£ĞÍÔËĞĞĞí¿É */
+	/* æ— è®ºæ­£å¸¸åœæœºè¿˜æ˜¯æ•…éšœåœæœºï¼Œéƒ½å–æ¶ˆæ¨¡å‹è¿è¡Œè®¸å¯ */
 	MotorRunEnable = 0U;
 
     control_run_requested = 0U;
 	speed_target_rpm = 0;
 	MotorSpdRef = 0;
 	normal_stop_in_progress = 0U;
+	position_control_enabled = 0U;
 
 	MotorPWM_DisableOutputs();
 
     __set_PRIMASK(primask);
 }
 
-/* ÇëÇóÕı³£Í£»ú£ºÏÈÍ¨¹ıËÙ¶ÈĞ±ÆÂ½µµ½0 */
+/* è¯·æ±‚æ­£å¸¸åœæœºï¼šå…ˆé€šè¿‡é€Ÿåº¦æ–œå¡é™åˆ°0 */
 void MotorControl_RequestNormalStop(void)
 {
-    /* µ±Ç°Ã»ÓĞÔËĞĞ£¬²»ĞèÒª´¦Àí */
+	/* STOPåŒæ—¶é€€å‡ºä½ç½®æ§åˆ¶æ¨¡å¼ */
+    position_control_enabled = 0U;
+
+    if (control_run_requested == 0U)
+    {
+        return;
+    }
+
+    /* å½“å‰æ²¡æœ‰è¿è¡Œï¼Œä¸éœ€è¦å¤„ç† */
     if (control_run_requested == 0U)
     {
         return;
     }
 
     /*
-     * ÒÑ½øÈëÕı³£±Õ»·ÔËĞĞ£º
-     * ½«×îÖÕÄ¿±ê¸ÄÎª0£¬ÓÉËÙ¶ÈĞ±ÆÂÖğ½¥¼õËÙ¡£
+     * å·²è¿›å…¥æ­£å¸¸é—­ç¯è¿è¡Œï¼š
+     * å°†æœ€ç»ˆç›®æ ‡æ”¹ä¸º0ï¼Œç”±é€Ÿåº¦æ–œå¡é€æ¸å‡é€Ÿã€‚
      */
     if (PMSM_MC_B.Switch == 5U)
     {
-		/* Í¨ÖªËÙ¶ÈĞ±ÆÂÖğ½¥¼õËÙµ½0 */
+		/* é€šçŸ¥é€Ÿåº¦æ–œå¡é€æ¸å‡é€Ÿåˆ°0 */
         normal_stop_in_progress = 1U;
         speed_target_rpm = 0;
     }
     else
     {
         /*
-         * Èç¹ûÈÔÔÚ¶ÔÆë»òÆäËûÆô¶¯½×¶Î£¬
-         * ÎŞ·¨Ö´ĞĞÕı³£¼õËÙ£¬Ö±½Ó¹Ø±ÕÊä³ö¡£
+         * å¦‚æœä»åœ¨å¯¹é½æˆ–å…¶ä»–å¯åŠ¨é˜¶æ®µï¼Œ
+         * æ— æ³•æ‰§è¡Œæ­£å¸¸å‡é€Ÿï¼Œç›´æ¥å…³é—­è¾“å‡ºã€‚
          */
         MotorControl_Stop();
     }
 }
 
-/* ½áÊø±¾´ÎÇı¶¯×¼±¸£¬¹Ø±ÕÇı¶¯²¢×÷·Ï±¾´ÎÅäÖÃºÍÁãÆ« */
+/* ç»“æŸæœ¬æ¬¡é©±åŠ¨å‡†å¤‡ï¼Œå…³é—­é©±åŠ¨å¹¶ä½œåºŸæœ¬æ¬¡é…ç½®å’Œé›¶å */
 void MotorControl_ShutdownDriver(void)
 {
-    /* ÏÈ³·ÏúÔËĞĞÇëÇó£¬¹Ø±ÕTIM1¹¦ÂÊÊä³ö */
+    /* å…ˆæ’¤é”€è¿è¡Œè¯·æ±‚ï¼Œå…³é—­TIM1åŠŸç‡è¾“å‡º */
     MotorControl_Stop();
 
-    /* ÏÈ×÷·Ï¾ÍĞ÷×´Ì¬£¬ÔÙÀ­µÍEN_GATE¡£
-     * ÕâÑù²ÉÑù»Øµ÷²»»á°ÑÖ÷¶¯¹Ø±ÕÇı¶¯µ±³ÉĞÂµÄÔËĞĞ¹ÊÕÏ¡£ */
+    /* å…ˆä½œåºŸå°±ç»ªçŠ¶æ€ï¼Œå†æ‹‰ä½EN_GATEã€‚
+     * è¿™æ ·é‡‡æ ·å›è°ƒä¸ä¼šæŠŠä¸»åŠ¨å…³é—­é©±åŠ¨å½“æˆæ–°çš„è¿è¡Œæ•…éšœã€‚ */
     driver_config_ready = 0U;
     HAL_GPIO_WritePin(EN_GATE_GPIO_Port, EN_GATE_Pin, GPIO_PIN_RESET);
 
-    /* ½áÊø±¾´ÎĞ£×¼£¬×÷·Ï¿ÉÄÜÒÑÊÕ¼¯µÄÁãÆ« */
+    /* ç»“æŸæœ¬æ¬¡æ ¡å‡†ï¼Œä½œåºŸå¯èƒ½å·²æ”¶é›†çš„é›¶å */
     MotorADC_ResetCurrentOffsets();
     calibration_pending = 0U;
 }
 
 
-/* ¼ì²éÄ¿Ç°ÒÑ½ÓÈëµÄÈí¼şÆô¶¯Ìõ¼ş£¬²»¿ªÆôÊä³ö */
-//ÒâË¼¾ÍÊÇÊÕµ½Ä¸Ïß²ÉÑùµçÑ¹£¬Êı¾İÕı³££¬²¢ÇÒÍê³ÉÁËÁãÆªĞ£×¼£¬Ò²Ã»ÓĞ¹ÊÕÏ
-/* ¼ì²éÆô¶¯Ìõ¼ş£¬µ«²»´ò¿ªPWMÊä³ö */
-/* ¼ì²éÄ¿Ç°ÒÑ½ÓÈëµÄÈí¼şÆô¶¯Ìõ¼ş£¬²»¿ªÆôÊä³ö */
+/* æ£€æŸ¥ç›®å‰å·²æ¥å…¥çš„è½¯ä»¶å¯åŠ¨æ¡ä»¶ï¼Œä¸å¼€å¯è¾“å‡º */
+//æ„æ€å°±æ˜¯æ”¶åˆ°æ¯çº¿é‡‡æ ·ç”µå‹ï¼Œæ•°æ®æ­£å¸¸ï¼Œå¹¶ä¸”å®Œæˆäº†é›¶ç¯‡æ ¡å‡†ï¼Œä¹Ÿæ²¡æœ‰æ•…éšœ
+/* æ£€æŸ¥å¯åŠ¨æ¡ä»¶ï¼Œä½†ä¸æ‰“å¼€PWMè¾“å‡º */
+/* æ£€æŸ¥ç›®å‰å·²æ¥å…¥çš„è½¯ä»¶å¯åŠ¨æ¡ä»¶ï¼Œä¸å¼€å¯è¾“å‡º */
 HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
 {
     uint32_t primask;
@@ -665,13 +697,13 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     float bus_voltage;
     uint8_t bus_received;
 	
-	uint8_t stall_fault;       /* ¶Â×ª¹ÊÕÏËø´æ¿ìÕÕ */
+	uint8_t stall_fault;       /* å µè½¬æ•…éšœé”å­˜å¿«ç…§ */
     uint8_t fault_latched;
-    uint8_t current_trip;       /* ĞÂÔö£ºÈí¼ş¹ıÁ÷Ëø´æ¿ìÕÕ */
+    uint8_t current_trip;       /* æ–°å¢ï¼šè½¯ä»¶è¿‡æµé”å­˜å¿«ç…§ */
     uint8_t driver_ready;
 	uint8_t overspeed_fault;
 
-    /* È¡³öÒ»×éÒ»ÖÂµÄ×´Ì¬¿ìÕÕ */
+    /* å–å‡ºä¸€ç»„ä¸€è‡´çš„çŠ¶æ€å¿«ç…§ */
     primask = __get_PRIMASK();
     __disable_irq();
 
@@ -679,7 +711,7 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     bus_tick = last_bus_success_tick;
     bus_received = bus_sample_received;
     fault_latched = driver_fault_latched;
-    current_trip = current_trip_latched;  /* ĞÂÔö */
+    current_trip = current_trip_latched;  /* æ–°å¢ */
 	stall_fault = stall_fault_latched;
 	overspeed_fault = overspeed_fault_latched;
     driver_ready = driver_config_ready;
@@ -687,10 +719,10 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
     __set_PRIMASK(primask);
 
     /*
-     * ÒÔÏÂÈÎÒâ¹ÊÕÏ´æÔÚ£¬¶¼¾Ü¾øÆô¶¯£º
-     * 1. DRV8301¹ÊÕÏÒÑ¾­Ëø´æ£»
-     * 2. Èí¼ş¹ıÁ÷ÒÑ¾­Ëø´æ£»
-     * 3. FAULTÒı½Åµ±Ç°ÈÔÈ»ÓĞĞ§¡£
+     * ä»¥ä¸‹ä»»æ„æ•…éšœå­˜åœ¨ï¼Œéƒ½æ‹’ç»å¯åŠ¨ï¼š
+     * 1. DRV8301æ•…éšœå·²ç»é”å­˜ï¼›
+     * 2. è½¯ä»¶è¿‡æµå·²ç»é”å­˜ï¼›
+     * 3. FAULTå¼•è„šå½“å‰ä»ç„¶æœ‰æ•ˆã€‚
      */
     if ((fault_latched != 0U) ||
 		(current_trip != 0U) ||
@@ -701,14 +733,14 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
 		return HAL_ERROR;
 	}
 
-    /* ÉĞÎ´Íê³ÉÕæÊµµçÁ÷ÁãÆ«Ğ£×¼ */
+    /* å°šæœªå®ŒæˆçœŸå®ç”µæµé›¶åæ ¡å‡† */
     if ((calibration_pending != 0U) ||
         (MotorADC_CurrentOffsetsReady() == 0U))
     {
         return HAL_ERROR;
     }
 
-    /* ÉĞÎ´ÊÕµ½Ä¸Ïß²ÉÑù */
+    /* å°šæœªæ”¶åˆ°æ¯çº¿é‡‡æ · */
     if (bus_received == 0U)
     {
         return HAL_ERROR;
@@ -720,7 +752,7 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
 
         now = HAL_GetTick();
 
-        /* ÉĞÎ´ÊÕµ½µçÁ÷²ÉÑù£¬»òÕßµçÁ÷²ÉÑùÒÑ¾­³¬Ê± */
+        /* å°šæœªæ”¶åˆ°ç”µæµé‡‡æ ·ï¼Œæˆ–è€…ç”µæµé‡‡æ ·å·²ç»è¶…æ—¶ */
         if ((current_sample_received == 0U) ||
             ((uint32_t)(now - current_tick) >=
              MOTOR_CURRENT_SAMPLE_TIMEOUT_MS))
@@ -731,21 +763,21 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
 
     now = HAL_GetTick();
 
-    /* Ä¸Ïß²ÉÑùÒÑ¾­³¬Ê± */
+    /* æ¯çº¿é‡‡æ ·å·²ç»è¶…æ—¶ */
     if ((uint32_t)(now - bus_tick) >=
         MOTOR_BUS_TIMEOUT_MS)
     {
         return HAL_ERROR;
     }
 
-    /* Ä¸ÏßµçÑ¹²»ÔÚÔÊĞí·¶Î§ÄÚ£¬Í¬Ê±¾Ü¾øNaN */
+    /* æ¯çº¿ç”µå‹ä¸åœ¨å…è®¸èŒƒå›´å†…ï¼ŒåŒæ—¶æ‹’ç»NaN */
     if (!((bus_voltage >= MOTOR_BUS_MIN_VOLTAGE_V) &&
           (bus_voltage <= MOTOR_BUS_MAX_VOLTAGE_V)))
     {
         return HAL_ERROR;
     }
 
-    /* Çı¶¯ÅäÖÃÉĞÎ´³É¹¦£¬²»½ÓÊÜÆô¶¯ÇëÇó */
+    /* é©±åŠ¨é…ç½®å°šæœªæˆåŠŸï¼Œä¸æ¥å—å¯åŠ¨è¯·æ±‚ */
     if (driver_ready == 0U)
     {
         return HAL_ERROR;
@@ -756,31 +788,31 @@ HAL_StatusTypeDef MotorControl_CheckStartConditions(void)
 
 
 /*
- * ÅäÖÃÇı¶¯Ğ¾Æ¬¡£
- * ½öÔÚÖ÷Ñ­»·»òÉÏµç×¼±¸Á÷³ÌÖĞµ÷ÓÃ£¬²»ÔÚÖĞ¶ÏÖĞµ÷ÓÃ¡£
- * µ÷ÓÃÇ°Ó¦ÒÑÍê³ÉÇı¶¯¹©µç¡¢EN_GATEÊ¹ÄÜºÍÎÈ¶¨µÈ´ı¡£
+ * é…ç½®é©±åŠ¨èŠ¯ç‰‡ã€‚
+ * ä»…åœ¨ä¸»å¾ªç¯æˆ–ä¸Šç”µå‡†å¤‡æµç¨‹ä¸­è°ƒç”¨ï¼Œä¸åœ¨ä¸­æ–­ä¸­è°ƒç”¨ã€‚
+ * è°ƒç”¨å‰åº”å·²å®Œæˆé©±åŠ¨ä¾›ç”µã€EN_GATEä½¿èƒ½å’Œç¨³å®šç­‰å¾…ã€‚
  */
-/* Ö÷Ñ­»·µ÷ÓÃ£ºÄ¸Ïß¹©µçÎÈ¶¨ºó£¬Ê¹ÄÜ²¢ÅäÖÃDRV8301 */
+/* ä¸»å¾ªç¯è°ƒç”¨ï¼šæ¯çº¿ä¾›ç”µç¨³å®šåï¼Œä½¿èƒ½å¹¶é…ç½®DRV8301 */
 HAL_StatusTypeDef MotorControl_ConfigureDriver(void)
 {
     HAL_StatusTypeDef status;
 
-    /* ÔËĞĞÖĞ£¬»ò±¾´ÎÉÏµçÒÑ¾­ÅäÖÃ¹ı£¬¾Ü¾øÖØ¸´ÅäÖÃ */
+    /* è¿è¡Œä¸­ï¼Œæˆ–æœ¬æ¬¡ä¸Šç”µå·²ç»é…ç½®è¿‡ï¼Œæ‹’ç»é‡å¤é…ç½® */
     if ((control_run_requested != 0U) || (driver_config_ready != 0U))
     {
         return HAL_BUSY;
     }
 
-    /* ×¼±¸Çı¶¯ÆÚ¼ä±£³ÖÈıÏàPWMÊä³ö¹Ø±Õ */
+    /* å‡†å¤‡é©±åŠ¨æœŸé—´ä¿æŒä¸‰ç›¸PWMè¾“å‡ºå…³é—­ */
     MotorControl_Stop();
 
-    /* ÒÑËø´æ¹ÊÕÏÊ±£¬½ûÖ¹Ê¹ÄÜÇı¶¯ */
+    /* å·²é”å­˜æ•…éšœæ—¶ï¼Œç¦æ­¢ä½¿èƒ½é©±åŠ¨ */
     if (driver_fault_latched != 0U)
     {
         return HAL_ERROR;
     }
 
-    /* ÏÈÈ·ÈÏÒÑ¾­¶Áµ½½üÆÚµÄÄ¸ÏßµçÑ¹ */
+    /* å…ˆç¡®è®¤å·²ç»è¯»åˆ°è¿‘æœŸçš„æ¯çº¿ç”µå‹ */
     if ((bus_sample_received == 0U) ||
         ((uint32_t)(HAL_GetTick() - last_bus_success_tick)
          >= MOTOR_BUS_TIMEOUT_MS))
@@ -794,19 +826,19 @@ HAL_StatusTypeDef MotorControl_ConfigureDriver(void)
         return HAL_ERROR;
     }
 
-    /* ĞÂÒ»ÂÖÇı¶¯ÅäÖÃĞèÒªÖØĞÂ²É¼¯Á½ÏàµçÁ÷ÁãÆ« */
+    /* æ–°ä¸€è½®é©±åŠ¨é…ç½®éœ€è¦é‡æ–°é‡‡é›†ä¸¤ç›¸ç”µæµé›¶å */
     MotorADC_ResetCurrentOffsets();
 
-    /* Ñ¡ÔñÕı³£µçÁ÷²ÉÑùÄ£Ê½£¬Ê¹ÄÜÇı¶¯Ğ¾Æ¬ */
+    /* é€‰æ‹©æ­£å¸¸ç”µæµé‡‡æ ·æ¨¡å¼ï¼Œä½¿èƒ½é©±åŠ¨èŠ¯ç‰‡ */
     HAL_GPIO_WritePin(DC_CAL_GPIO_Port, DC_CAL_Pin, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(EN_GATE_GPIO_Port, EN_GATE_Pin, GPIO_PIN_SET);
 
-    /* EN_GATEÀ­¸ßÖ®ºóÔÙµÈ´ı£¬Ëæºó²ÅÄÜ½øĞĞSPIÅäÖÃ */
+    /* EN_GATEæ‹‰é«˜ä¹‹åå†ç­‰å¾…ï¼Œéšåæ‰èƒ½è¿›è¡ŒSPIé…ç½® */
     HAL_Delay(20U);
 
     status = DRV8301_Configure();
 
-    /* Ğ¾Æ¬ÒÑ¾­¹ıÁËÆô¶¯µÈ´ı½×¶Î£¬´ËÊ±¼ì²éFAULT */
+    /* èŠ¯ç‰‡å·²ç»è¿‡äº†å¯åŠ¨ç­‰å¾…é˜¶æ®µï¼Œæ­¤æ—¶æ£€æŸ¥FAULT */
     if (DRV8301_IsFaultActive() != 0U)
     {
         driver_fault_latched = 1U;
@@ -815,7 +847,7 @@ HAL_StatusTypeDef MotorControl_ConfigureDriver(void)
 
     if (status != HAL_OK)
     {
-        /* ÅäÖÃ»ò¹ÊÕÏ¼ì²éÊ§°Ü£¬ÖØĞÂÀ­µÍEN_GATE */
+        /* é…ç½®æˆ–æ•…éšœæ£€æŸ¥å¤±è´¥ï¼Œé‡æ–°æ‹‰ä½EN_GATE */
         HAL_GPIO_WritePin(EN_GATE_GPIO_Port, EN_GATE_Pin, GPIO_PIN_RESET);
         driver_config_ready = 0U;
         return status;
@@ -825,11 +857,11 @@ HAL_StatusTypeDef MotorControl_ConfigureDriver(void)
     return HAL_OK;
 }
 
-/* Ö÷Ñ­»·µ÷ÓÃ£ºÇı¶¯ÒÑÅäÖÃ¡¢µç»ú¾²Ö¹ÇÒÏàµçÁ÷ÎªÁãÊ±£¬¿ªÊ¼²É¼¯ÁãÆ« */
+/* ä¸»å¾ªç¯è°ƒç”¨ï¼šé©±åŠ¨å·²é…ç½®ã€ç”µæœºé™æ­¢ä¸”ç›¸ç”µæµä¸ºé›¶æ—¶ï¼Œå¼€å§‹é‡‡é›†é›¶å */
 HAL_StatusTypeDef MotorControl_BeginCurrentCalibration(void)
 {
 	HAL_StatusTypeDef status;
-    /* ÔËĞĞÆÚ¼ä²»ÄÜ°ÑÊµ¼ÊÏàµçÁ÷µ±³ÉÁãÆ« */
+    /* è¿è¡ŒæœŸé—´ä¸èƒ½æŠŠå®é™…ç›¸ç”µæµå½“æˆé›¶å */
     if ((control_run_requested != 0U) || (calibration_pending != 0U))
 	{
 		return HAL_BUSY;
@@ -848,7 +880,7 @@ HAL_StatusTypeDef MotorControl_BeginCurrentCalibration(void)
         return HAL_ERROR;
     }
 
-    /* ´ò¿ªÒÑÓĞµÄÁãÆ«²É¼¯¿ª¹Ø£¬´ÓºóĞøADCÖĞ¶Ï¿ªÊ¼ÀÛ¼Ó */
+    /* æ‰“å¼€å·²æœ‰çš„é›¶åé‡‡é›†å¼€å…³ï¼Œä»åç»­ADCä¸­æ–­å¼€å§‹ç´¯åŠ  */
     status = MotorADC_BeginOffsetCalibration();
 
 	if (status == HAL_OK)
@@ -860,7 +892,7 @@ HAL_StatusTypeDef MotorControl_BeginCurrentCalibration(void)
 	return status;
 }
 
-/* motor_control.c£ºÖ÷Ñ­»·ÔÚĞ£×¼ÆÚ¼äµ÷ÓÃ */
+/* motor_control.cï¼šä¸»å¾ªç¯åœ¨æ ¡å‡†æœŸé—´è°ƒç”¨ */
 HAL_StatusTypeDef MotorControl_PollCurrentCalibration(void)
 {
     if (calibration_pending == 0U)
@@ -873,7 +905,7 @@ HAL_StatusTypeDef MotorControl_PollCurrentCalibration(void)
         driver_fault_latched = 1U;
     }
 
-    /* ¼´Ê¹ADC¸ÕºÃÊÕÂú£¬Çı¶¯Òì³£Ê±Ò²Òª×÷·Ï±¾´Î½á¹û */
+    /* å³ä½¿ADCåˆšå¥½æ”¶æ»¡ï¼Œé©±åŠ¨å¼‚å¸¸æ—¶ä¹Ÿè¦ä½œåºŸæœ¬æ¬¡ç»“æœ */
     if ((driver_fault_latched != 0U) || (driver_config_ready == 0U))
     {
         MotorControl_Stop();
@@ -892,11 +924,11 @@ HAL_StatusTypeDef MotorControl_PollCurrentCalibration(void)
 
     if (MotorADC_CurrentOffsetsReady() == 0U)
     {
-        return HAL_BUSY;    /* ÕıÔÚ²É¼¯£¬ÏÂ´ÎÖ÷Ñ­»·ÔÙ²é */
+        return HAL_BUSY;    /* æ­£åœ¨é‡‡é›†ï¼Œä¸‹æ¬¡ä¸»å¾ªç¯å†æŸ¥ */
     }
 
     calibration_pending = 0U;
-    return HAL_OK;          /* Á½ÏàÁãÆ«ÒÑ±£´æ£¬±¾´ÎĞ£×¼½áÊø */
+    return HAL_OK;          /* ä¸¤ç›¸é›¶åå·²ä¿å­˜ï¼Œæœ¬æ¬¡æ ¡å‡†ç»“æŸ */
 }
 
 /* motor_control.c */
@@ -924,7 +956,7 @@ void MotorControl_CheckCurrentSampleTimeout(void)
 }
 
 
-//ÔËĞĞÖĞĞŞ¸ÄÄ¿±êµÄº¯Êı
+//è¿è¡Œä¸­ä¿®æ”¹ç›®æ ‡çš„å‡½æ•°
 HAL_StatusTypeDef MotorControl_SetSpeedTarget(
     int16_t target_rpm)
 {
@@ -945,7 +977,7 @@ HAL_StatusTypeDef MotorControl_SetSpeedTarget(
 }
 
 
-//Ôö¼ÓËÙ¶ÈĞ±ÆÂº¯Êı
+//å¢åŠ é€Ÿåº¦æ–œå¡å‡½æ•°
 void MotorControl_UpdateSpeedRamp(void)
 {
     uint32_t now;
@@ -953,8 +985,8 @@ void MotorControl_UpdateSpeedRamp(void)
     int16_t target;
 	
 	/*
-	 * ÒÑ¾­°ÑMotorRunEnableÇåÁãºó£¬
-	 * µÈ´ıSimulink×´Ì¬»ú´Ó×´Ì¬5½øÈë×´Ì¬4¡£
+	 * å·²ç»æŠŠMotorRunEnableæ¸…é›¶åï¼Œ
+	 * ç­‰å¾…SimulinkçŠ¶æ€æœºä»çŠ¶æ€5è¿›å…¥çŠ¶æ€4ã€‚
 	 */
 	if ((normal_stop_in_progress != 0U) &&
 		(MotorRunEnable == 0U))
@@ -962,8 +994,8 @@ void MotorControl_UpdateSpeedRamp(void)
 		if (PMSM_MC_B.Switch == 4U)
 		{
 			/*
-			 * Ä£ĞÍÒÑ¾­°²È«½øÈëÍ£Ö¹×´Ì¬£¬
-			 * ÏÖÔÚ²ÅÕæÕı¹Ø±Õ¿ØÖÆ¼ÆËãºÍPWM¡£
+			 * æ¨¡å‹å·²ç»å®‰å…¨è¿›å…¥åœæ­¢çŠ¶æ€ï¼Œ
+			 * ç°åœ¨æ‰çœŸæ­£å…³é—­æ§åˆ¶è®¡ç®—å’ŒPWMã€‚
 			 */
 			MotorControl_Stop();
 		}
@@ -971,7 +1003,7 @@ void MotorControl_UpdateSpeedRamp(void)
 		return;
 	}
 
-    /* ÉĞÎ´Æô¶¯»òÕßÉĞÎ´Íê³É±àÂëÆ÷¶ÔÆë */
+    /* å°šæœªå¯åŠ¨æˆ–è€…å°šæœªå®Œæˆç¼–ç å™¨å¯¹é½ */
     if ((control_run_requested == 0U) ||
         (PMSM_MC_B.Switch != 5U))
     {
@@ -1017,14 +1049,14 @@ void MotorControl_UpdateSpeedRamp(void)
         }
     }
 
-    /* Õı×ªÇĞ»»µ½·´×ªÊ±£¬±ÜÃâÏòÄ£ĞÍĞ´Èë0 */
+    /* æ­£è½¬åˆ‡æ¢åˆ°åè½¬æ—¶ï¼Œé¿å…å‘æ¨¡å‹å†™å…¥0 */
     if ((MotorSpdRef > 0) &&
         (target < 0) &&
         (current <= 0))
     {
         current = -1;
     }
-    /* ·´×ªÇĞ»»µ½Õı×ªÊ±£¬±ÜÃâÏòÄ£ĞÍĞ´Èë0 */
+    /* åè½¬åˆ‡æ¢åˆ°æ­£è½¬æ—¶ï¼Œé¿å…å‘æ¨¡å‹å†™å…¥0 */
     else if ((MotorSpdRef < 0) &&
              (target > 0) &&
              (current >= 0))
@@ -1033,16 +1065,16 @@ void MotorControl_UpdateSpeedRamp(void)
     }
 
     /*
-	* Õı³£Í£»ú¹ı³ÌÖĞ£¬ËÙ¶ÈĞ±ÆÂÒÑ¾­½µµ½0£¬
-	* ²»ÔÙÒÀÀµÄ£ĞÍ×´Ì¬4£¬Ö±½ÓÍê³É×îÖÕÍ£»ú¡£
+	* æ­£å¸¸åœæœºè¿‡ç¨‹ä¸­ï¼Œé€Ÿåº¦æ–œå¡å·²ç»é™åˆ°0ï¼Œ
+	* ä¸å†ä¾èµ–æ¨¡å‹çŠ¶æ€4ï¼Œç›´æ¥å®Œæˆæœ€ç»ˆåœæœºã€‚
 	*/
-	/* ÏÈ½«±¾´ÎĞ±ÆÂ¼ÆËã½á¹ûĞ´ÈëÄ£ĞÍ²Î¿¼×ªËÙ */
+	/* å…ˆå°†æœ¬æ¬¡æ–œå¡è®¡ç®—ç»“æœå†™å…¥æ¨¡å‹å‚è€ƒè½¬é€Ÿ */
 	MotorSpdRef = current;
 
 	/*
-	 * Õı³£Í£»úĞ±ÆÂÒÑ¾­µ½´ï0£º
-	 * ÔİÊ±²»Ö±½Ó¹Ø±Õ¿ØÖÆ¼ÆËã£¬
-	 * ÏÈÍ¨ÖªSimulink×´Ì¬»ú½øÈë×´Ì¬4¡£
+	 * æ­£å¸¸åœæœºæ–œå¡å·²ç»åˆ°è¾¾0ï¼š
+	 * æš‚æ—¶ä¸ç›´æ¥å…³é—­æ§åˆ¶è®¡ç®—ï¼Œ
+	 * å…ˆé€šçŸ¥SimulinkçŠ¶æ€æœºè¿›å…¥çŠ¶æ€4ã€‚
 	 */
 	if ((normal_stop_in_progress != 0U) &&
 		(current == 0))
@@ -1053,7 +1085,7 @@ void MotorControl_UpdateSpeedRamp(void)
 }
 
 
-//Ôö¼ÓÍ³Ò»ËÙ¶ÈÃüÁî½Ó¿Ú
+//å¢åŠ ç»Ÿä¸€é€Ÿåº¦å‘½ä»¤æ¥å£
 HAL_StatusTypeDef MotorControl_RequestSpeed(
     int16_t speed_rpm)
 {
@@ -1061,15 +1093,204 @@ HAL_StatusTypeDef MotorControl_RequestSpeed(
     {
         return HAL_ERROR;
     }
+	
+	/* æ‰‹åŠ¨é€Ÿåº¦å‘½ä»¤ä¼šé€€å‡ºä½ç½®æ§åˆ¶æ¨¡å¼ */
+    position_control_enabled = 0U;
 
-    /* ÒÑ¾­ÔËĞĞ£ºÖ»¸üĞÂÄ¿±ê×ªËÙ */
+    /* å·²ç»è¿è¡Œï¼šåªæ›´æ–°ç›®æ ‡è½¬é€Ÿ */
     if (control_run_requested != 0U)
     {
         return MotorControl_SetSpeedTarget(speed_rpm);
     }
 
-    /* µ±Ç°Í£Ö¹£ºÖ´ĞĞÍêÕûÆô¶¯Á÷³Ì */
+    /* å½“å‰åœæ­¢ï¼šæ‰§è¡Œå®Œæ•´å¯åŠ¨æµç¨‹ */
     return MotorControl_RequestStart(speed_rpm);
+}
+
+
+/*
+ * å°†ä½ç½®è¯¯å·®è½¬æ¢ä¸ºé€Ÿåº¦æŒ‡ä»¤ã€‚
+ */
+static int16_t MotorControl_PositionErrorToSpeed(
+    float position_error_deg)
+{
+    float speed_rpm;
+
+    /* å·²è¿›å…¥ä½ç½®å…è®¸è¯¯å·®èŒƒå›´ */
+    if ((position_error_deg >=
+         -MOTOR_POSITION_TOLERANCE_DEG) &&
+        (position_error_deg <=
+          MOTOR_POSITION_TOLERANCE_DEG))
+    {
+        return 0;
+    }
+
+    speed_rpm =
+        position_error_deg *
+        MOTOR_POSITION_KP_RPM_PER_DEG;
+
+    /* é™åˆ¶ä½ç½®æ¨¡å¼çš„æœ€é«˜è½¬é€Ÿ */
+    if (speed_rpm >
+        (float)MOTOR_POSITION_SPEED_LIMIT_RPM)
+    {
+        speed_rpm =
+            (float)MOTOR_POSITION_SPEED_LIMIT_RPM;
+    }
+    else if (speed_rpm <
+             -(float)MOTOR_POSITION_SPEED_LIMIT_RPM)
+    {
+        speed_rpm =
+            -(float)MOTOR_POSITION_SPEED_LIMIT_RPM;
+    }
+
+    return (int16_t)speed_rpm;
+}
+
+
+HAL_StatusTypeDef MotorControl_RequestPosition(
+    int32_t target_position_deg)
+{
+    HAL_StatusTypeDef status;
+    float actual_position_deg;
+    float position_error_deg;
+    int16_t initial_speed_rpm;
+    uint32_t primask;
+
+    actual_position_deg =
+        Encoder_GetMechanicalPositionDeg();
+
+    position_error_deg =
+        (float)target_position_deg -
+        actual_position_deg;
+
+    initial_speed_rpm =
+        MotorControl_PositionErrorToSpeed(
+            position_error_deg);
+
+    /*
+     * å½“å‰å·²ç»å¤„äºç›®æ ‡é™„è¿‘ï¼Œè€Œä¸”ç”µæœºæ²¡æœ‰è¿è¡Œï¼Œ
+     * ä¸éœ€è¦ä¸ºäº†0rpmé‡æ–°å¯åŠ¨FOCã€‚
+     */
+    if ((initial_speed_rpm == 0) &&
+        (control_run_requested == 0U))
+    {
+        position_target_deg =
+            target_position_deg;
+
+        position_control_enabled = 0U;
+
+        return HAL_OK;
+    }
+
+    /*
+     * ç”µæœºå·²ç»è¿è¡Œï¼š
+     * ç›´æ¥åˆ‡æ¢åˆ°ä½ç½®æ¨¡å¼å¹¶æ›´æ–°é€Ÿåº¦ç›®æ ‡ã€‚
+     */
+    if (control_run_requested != 0U)
+    {
+        primask = __get_PRIMASK();
+        __disable_irq();
+
+        position_target_deg =
+            target_position_deg;
+
+        position_control_enabled = 1U;
+        normal_stop_in_progress = 0U;
+        speed_target_rpm = initial_speed_rpm;
+        last_position_control_tick = HAL_GetTick();
+
+        __set_PRIMASK(primask);
+
+        return HAL_OK;
+    }
+
+    /*
+     * ç”µæœºå½“å‰åœæ­¢ï¼š
+     * ä½¿ç”¨ä½ç½®è¯¯å·®äº§ç”Ÿçš„åˆå§‹é€Ÿåº¦å¯åŠ¨FOCã€‚
+     */
+    status =
+        MotorControl_RequestStart(
+            initial_speed_rpm);
+
+    if (status == HAL_OK)
+    {
+        primask = __get_PRIMASK();
+        __disable_irq();
+
+        position_target_deg =
+            target_position_deg;
+
+        position_control_enabled = 1U;
+        last_position_control_tick = HAL_GetTick();
+
+        __set_PRIMASK(primask);
+    }
+
+    return status;
+}
+
+
+void MotorControl_UpdatePositionControl(void)
+{
+    uint32_t now;
+    uint32_t primask;
+    float actual_position_deg;
+    float position_error_deg;
+    int16_t position_speed_rpm;
+
+    if (position_control_enabled == 0U)
+    {
+        return;
+    }
+
+    /* ç”µæœºæ§åˆ¶å·²ç»åœæ­¢ï¼Œä½ç½®æ¨¡å¼åŒæ—¶ç»“æŸ */
+    if (control_run_requested == 0U)
+    {
+        position_control_enabled = 0U;
+        return;
+    }
+
+    /*
+     * ç­‰å¾…ç¼–ç å™¨æ ¡å‡†ç»“æŸå¹¶è¿›å…¥æ­£å¸¸é—­ç¯çŠ¶æ€ã€‚
+     */
+    if (PMSM_MC_B.Switch != 5U)
+    {
+        return;
+    }
+
+    now = HAL_GetTick();
+
+    if ((uint32_t)(now -
+        last_position_control_tick) <
+        MOTOR_POSITION_LOOP_PERIOD_MS)
+    {
+        return;
+    }
+
+    last_position_control_tick = now;
+
+    actual_position_deg =
+        Encoder_GetMechanicalPositionDeg();
+
+    position_error_deg =
+        (float)position_target_deg -
+        actual_position_deg;
+
+    position_speed_rpm =
+        MotorControl_PositionErrorToSpeed(
+            position_error_deg);
+
+    /*
+     * ä½ç½®ç¯å…è®¸äº§ç”Ÿ0rpmã€‚
+     * MotorRunEnableä¿æŒä¸º1ï¼ŒFOCä¸ä¼šé€€å‡ºï¼Œ
+     * å› è€Œåˆ°è¾¾ä½ç½®åä»èƒ½ç»§ç»­çº æ­£ä½ç½®åå·®ã€‚
+     */
+    primask = __get_PRIMASK();
+    __disable_irq();
+
+    speed_target_rpm = position_speed_rpm;
+
+    __set_PRIMASK(primask);
 }
 
 void MotorControl_GetStatus(
@@ -1083,8 +1304,8 @@ void MotorControl_GetStatus(
     }
 
     /*
-     * ÔİÊ±¹Ø±ÕÖĞ¶Ï£¬±£Ö¤ÕâĞ©±äÁ¿À´×ÔÍ¬Ò»Ê±¿Ì£¬
-     * ·ÀÖ¹¶ÁÈ¡Ò»°ëÊ±ADC¿ØÖÆÖĞ¶Ï¸üĞÂÁË×´Ì¬¡£
+     * æš‚æ—¶å…³é—­ä¸­æ–­ï¼Œä¿è¯è¿™äº›å˜é‡æ¥è‡ªåŒä¸€æ—¶åˆ»ï¼Œ
+     * é˜²æ­¢è¯»å–ä¸€åŠæ—¶ADCæ§åˆ¶ä¸­æ–­æ›´æ–°äº†çŠ¶æ€ã€‚
      */
     primask = __get_PRIMASK();
     __disable_irq();
@@ -1133,22 +1354,22 @@ HAL_StatusTypeDef MotorControl_ClearFaults(void)
 {
     uint32_t primask;
 
-    /* µç»úÈÔÔÚÔËĞĞÊ±£¬½ûÖ¹Çå³ı¹ÊÕÏ */
+    /* ç”µæœºä»åœ¨è¿è¡Œæ—¶ï¼Œç¦æ­¢æ¸…é™¤æ•…éšœ */
     if (control_run_requested != 0U)
     {
         return HAL_BUSY;
     }
 
-    /* Çå³ıÇ°ÔÙ´ÎÈ·±£PWMÊä³ö¹Ø±Õ */
+    /* æ¸…é™¤å‰å†æ¬¡ç¡®ä¿PWMè¾“å‡ºå…³é—­ */
     MotorPWM_DisableOutputs();
 
-    /* DRV8301µÄFAULTÒı½ÅÈÔÈ»ÓĞĞ§£¬¹ÊÕÏÔ­ÒòÉĞÎ´ÏûÊ§ */
+    /* DRV8301çš„FAULTå¼•è„šä»ç„¶æœ‰æ•ˆï¼Œæ•…éšœåŸå› å°šæœªæ¶ˆå¤± */
     if (DRV8301_IsFaultActive() != 0U)
     {
         return HAL_ERROR;
     }
 
-    /* Çå³ıÈí¼şËø´æ×´Ì¬ */
+    /* æ¸…é™¤è½¯ä»¶é”å­˜çŠ¶æ€ */
     primask = __get_PRIMASK();
     __disable_irq();
 
@@ -1162,7 +1383,7 @@ HAL_StatusTypeDef MotorControl_ClearFaults(void)
 	overspeed_timer_active = 0U;
 	overspeed_start_tick = 0U;
 
-	/* Í¬Ê±¸´Î»¶Â×ª¼ÆÊ±Æ÷ */
+	/* åŒæ—¶å¤ä½å µè½¬è®¡æ—¶å™¨ */
 	stall_timer_active = 0U;
 	stall_start_tick = 0U;
 
@@ -1170,7 +1391,7 @@ HAL_StatusTypeDef MotorControl_ClearFaults(void)
 
     return HAL_OK;
 }
-//Ôö¼Ó°²È«ÉèÖÃº¯Êı
+//å¢åŠ å®‰å…¨è®¾ç½®å‡½æ•°
 HAL_StatusTypeDef MotorControl_SetMechanicalZero(void)
 {
     int32_t actual_rpm;
@@ -1178,21 +1399,21 @@ HAL_StatusTypeDef MotorControl_SetMechanicalZero(void)
     actual_rpm =
         Encoder_GetSpeedRpm();
 
-    /* ÈÔÈ»´æÔÚÔËĞĞÇëÇó£¬²»ÔÊĞíĞŞ¸Ä»úĞµÁãµã */
+    /* ä»ç„¶å­˜åœ¨è¿è¡Œè¯·æ±‚ï¼Œä¸å…è®¸ä¿®æ”¹æœºæ¢°é›¶ç‚¹ */
     if (control_run_requested != 0U)
     {
         return HAL_BUSY;
     }
 
-    /* PWM¹¦ÂÊÊä³öÈÔÈ»¿ªÆô£¬²»ÔÊĞíĞŞ¸Ä»úĞµÁãµã */
+    /* PWMåŠŸç‡è¾“å‡ºä»ç„¶å¼€å¯ï¼Œä¸å…è®¸ä¿®æ”¹æœºæ¢°é›¶ç‚¹ */
     if ((TIM1->BDTR & TIM_BDTR_MOE) != 0U)
     {
         return HAL_BUSY;
     }
 
     /*
-     * ×ª×ÓÈÔÈ»ÔÚÔË¶¯Ê±²»ÔÊĞíÉèÖÃÁãµã¡£
-     * ±ØĞëµÈ´ıÊµ¼Ê×ªËÙ½øÈë¡À5 rpm¡£
+     * è½¬å­ä»ç„¶åœ¨è¿åŠ¨æ—¶ä¸å…è®¸è®¾ç½®é›¶ç‚¹ã€‚
+     * å¿…é¡»ç­‰å¾…å®é™…è½¬é€Ÿè¿›å…¥Â±5 rpmã€‚
      */
     if ((actual_rpm > MOTOR_ZERO_MAX_SPEED_RPM) ||
         (actual_rpm < -MOTOR_ZERO_MAX_SPEED_RPM))
@@ -1201,15 +1422,15 @@ HAL_StatusTypeDef MotorControl_SetMechanicalZero(void)
     }
 
     /*
-     * Ö»¸üĞÂÈí¼şÁãµãÆ«ÖÃ£¬
-     * ²»Çå³ıTIM2¼ÆÊıÆ÷¡£
+     * åªæ›´æ–°è½¯ä»¶é›¶ç‚¹åç½®ï¼Œ
+     * ä¸æ¸…é™¤TIM2è®¡æ•°å™¨ã€‚
      */
     Encoder_SetMechanicalZero();
 
     return HAL_OK;
 }
 
-//¶Â×ª¼ì²éº¯Êı
+//å µè½¬æ£€æŸ¥å‡½æ•°
 void MotorControl_CheckStall(void)
 {
     uint32_t now;
@@ -1224,10 +1445,10 @@ void MotorControl_CheckStall(void)
 
 
     /*
-     * Ö»ÓĞÂú×ãÒÔÏÂÌõ¼ş²Å¼ì²é¶Â×ª£º
-     * 1. ÒÑ¾­ÊÕµ½ÔËĞĞÇëÇó£»
-     * 2. Ä£ĞÍÒÑ¾­½øÈë×´Ì¬5£»
-     * 3. TIM1¹¦ÂÊÊä³öÒÑ¾­¿ªÆô¡£
+     * åªæœ‰æ»¡è¶³ä»¥ä¸‹æ¡ä»¶æ‰æ£€æŸ¥å µè½¬ï¼š
+     * 1. å·²ç»æ”¶åˆ°è¿è¡Œè¯·æ±‚ï¼›
+     * 2. æ¨¡å‹å·²ç»è¿›å…¥çŠ¶æ€5ï¼›
+     * 3. TIM1åŠŸç‡è¾“å‡ºå·²ç»å¼€å¯ã€‚
      */
     if ((control_run_requested == 0U) ||
         (PMSM_MC_B.Switch != 5U) ||
@@ -1239,7 +1460,7 @@ void MotorControl_CheckStall(void)
     }
 
     /*
-     * ²Î¿¼ËÙ¶È½Ï´ó£¬µ«Êµ¼ÊËÙ¶ÈÈÔ½Ó½ü0¡£
+     * å‚è€ƒé€Ÿåº¦è¾ƒå¤§ï¼Œä½†å®é™…é€Ÿåº¦ä»æ¥è¿‘0ã€‚
      */
     if (((reference_rpm >=
           MOTOR_STALL_MIN_REFERENCE_RPM) ||
@@ -1252,7 +1473,7 @@ void MotorControl_CheckStall(void)
     {
         now = HAL_GetTick();
 
-        /* µÚÒ»´ÎÂú×ã¶Â×ªÌõ¼ş£¬¿ªÊ¼¼ÆÊ± */
+        /* ç¬¬ä¸€æ¬¡æ»¡è¶³å µè½¬æ¡ä»¶ï¼Œå¼€å§‹è®¡æ—¶ */
         if (stall_timer_active == 0U)
         {
             stall_start_tick = now;
@@ -1260,7 +1481,7 @@ void MotorControl_CheckStall(void)
             return;
         }
 
-        /* ¶Â×ª×´Ì¬³ÖĞøÊ±¼ä´ïµ½ÏŞÖÆ */
+        /* å µè½¬çŠ¶æ€æŒç»­æ—¶é—´è¾¾åˆ°é™åˆ¶ */
         if ((uint32_t)(now - stall_start_tick) >=
             MOTOR_STALL_TIMEOUT_MS)
         {
@@ -1269,22 +1490,22 @@ void MotorControl_CheckStall(void)
             stall_timer_active = 0U;
             stall_start_tick = 0U;
 
-            /* ¶Â×ªÊôÓÚ¹ÊÕÏ£¬Á¢¼´¹Ø±ÕPWM */
+            /* å µè½¬å±äºæ•…éšœï¼Œç«‹å³å…³é—­PWM */
             MotorControl_Stop();
         }
     }
     else
     {
         /*
-         * ËÙ¶È¿ªÊ¼Õı³£ÉÏÉı£¬»òÕß²Î¿¼ËÙ¶È½ÏĞ¡£¬
-         * È¡Ïû±¾´Î¶Â×ª¼ÆÊ±¡£
+         * é€Ÿåº¦å¼€å§‹æ­£å¸¸ä¸Šå‡ï¼Œæˆ–è€…å‚è€ƒé€Ÿåº¦è¾ƒå°ï¼Œ
+         * å–æ¶ˆæœ¬æ¬¡å µè½¬è®¡æ—¶ã€‚
          */
         stall_timer_active = 0U;
         stall_start_tick = 0U;
     }
 }
 
-//Ôö¼Ó³¬ËÙ¼ì²éº¯Êı
+//å¢åŠ è¶…é€Ÿæ£€æŸ¥å‡½æ•°
 void MotorControl_CheckOverspeed(void)
 {
     uint32_t now;
@@ -1294,8 +1515,8 @@ void MotorControl_CheckOverspeed(void)
         Encoder_GetSpeedRpm();
 
     /*
-     * Ö»ÔÚÕı³£±Õ»·ÔËĞĞ²¢ÇÒPWM¿ªÆôÊ±¼ì²é³¬ËÙ¡£
-     * Í£»úºóÊÖ¶¯Ğı×ª²»»á´¥·¢Èí¼ş³¬ËÙËø´æ¡£
+     * åªåœ¨æ­£å¸¸é—­ç¯è¿è¡Œå¹¶ä¸”PWMå¼€å¯æ—¶æ£€æŸ¥è¶…é€Ÿã€‚
+     * åœæœºåæ‰‹åŠ¨æ—‹è½¬ä¸ä¼šè§¦å‘è½¯ä»¶è¶…é€Ÿé”å­˜ã€‚
      */
     if ((control_run_requested == 0U) ||
         (PMSM_MC_B.Switch != 5U) ||
@@ -1307,7 +1528,7 @@ void MotorControl_CheckOverspeed(void)
     }
 
     /*
-     * Õı×ª³¬¹ı+1200 rpm»òÕß·´×ª³¬¹ı-1200 rpm¡£
+     * æ­£è½¬è¶…è¿‡+1200 rpmæˆ–è€…åè½¬è¶…è¿‡-1200 rpmã€‚
      */
     if ((actual_rpm >= MOTOR_OVERSPEED_TRIP_RPM) ||
         (actual_rpm <= -MOTOR_OVERSPEED_TRIP_RPM))
@@ -1322,8 +1543,8 @@ void MotorControl_CheckOverspeed(void)
         }
 
         /*
-         * Á¬Ğø³¬ËÙ50 ms²ÅËø´æ£¬
-         * ±ÜÃâµ¥´Î±àÂëÆ÷²âËÙÌø±äµ¼ÖÂÎóÍ£»ú¡£
+         * è¿ç»­è¶…é€Ÿ50 msæ‰é”å­˜ï¼Œ
+         * é¿å…å•æ¬¡ç¼–ç å™¨æµ‹é€Ÿè·³å˜å¯¼è‡´è¯¯åœæœºã€‚
          */
         if ((uint32_t)(now - overspeed_start_tick) >=
             MOTOR_OVERSPEED_TIMEOUT_MS)
@@ -1333,7 +1554,7 @@ void MotorControl_CheckOverspeed(void)
             overspeed_timer_active = 0U;
             overspeed_start_tick = 0U;
 
-            /* ³¬ËÙÊôÓÚ¹ÊÕÏ£¬Á¢¼´¹Ø±ÕPWM */
+            /* è¶…é€Ÿå±äºæ•…éšœï¼Œç«‹å³å…³é—­PWM */
             MotorControl_Stop();
         }
     }
@@ -1345,21 +1566,21 @@ void MotorControl_CheckOverspeed(void)
 }
 
 /*
- * Ö÷Ñ­»·µ÷ÓÃ£º
- * Çı¶¯¹ÊÕÏËø´æºó£¬Í¨¹ıSPI¶ÁÈ¡Ò»´Î¾ßÌå¹ÊÕÏÔ­Òò¡£
+ * ä¸»å¾ªç¯è°ƒç”¨ï¼š
+ * é©±åŠ¨æ•…éšœé”å­˜åï¼Œé€šè¿‡SPIè¯»å–ä¸€æ¬¡å…·ä½“æ•…éšœåŸå› ã€‚
  */
 HAL_StatusTypeDef MotorControl_CaptureDriverFaultStatus(void)
 {
     DRV8301_FaultStatus status;
 
-    /* Ã»ÓĞÇı¶¯Ğ¾Æ¬¹ÊÕÏ£¬²»ĞèÒª¶ÁÈ¡ */
+    /* æ²¡æœ‰é©±åŠ¨èŠ¯ç‰‡æ•…éšœï¼Œä¸éœ€è¦è¯»å– */
     if (driver_fault_latched == 0U)
     {
         return HAL_BUSY;
     }
 
-    /* ±¾´Î¹ÊÕÏÒÑ¾­¶ÁÈ¡³É¹¦£¬²»ÖØ¸´½øĞĞSPIÍ¨ĞÅ */
-    if (driver_fault_status_valid != 0U)///* Õâ¸öÅĞ¶ÏÊÇ·ñÒÑ¾­³É¹¦¶ÁÈ¡µ½¹ÊÕÏÏêÇé */
+    /* æœ¬æ¬¡æ•…éšœå·²ç»è¯»å–æˆåŠŸï¼Œä¸é‡å¤è¿›è¡ŒSPIé€šä¿¡ */
+    if (driver_fault_status_valid != 0U)///* è¿™ä¸ªåˆ¤æ–­æ˜¯å¦å·²ç»æˆåŠŸè¯»å–åˆ°æ•…éšœè¯¦æƒ… */
     {
         return HAL_OK;
     }
@@ -1376,7 +1597,7 @@ HAL_StatusTypeDef MotorControl_CaptureDriverFaultStatus(void)
 }
 
 
-/* »ñÈ¡ÒÑ¾­±£´æµÄDRV8301¹ÊÕÏÏêÇé */
+/* è·å–å·²ç»ä¿å­˜çš„DRV8301æ•…éšœè¯¦æƒ… */
 uint8_t MotorControl_GetDriverFaultStatus(
     DRV8301_FaultStatus *status)
 {

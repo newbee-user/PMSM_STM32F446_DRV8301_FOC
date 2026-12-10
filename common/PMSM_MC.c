@@ -675,7 +675,7 @@ void PMSM_MC_step(void)
             PMSM_MC_B.Switch = 2U;
             PMSM_MC_B.MotCalThetae = 2.093F;
 
-            /* 120¡ã  */
+            /* 120Â°  */
           }
           break;
 
@@ -702,7 +702,7 @@ void PMSM_MC_step(void)
             PMSM_MC_B.Switch = 1U;
             PMSM_MC_B.MotCalThetae = 1.046F;
 
-            /* 60¡ã  */
+            /* 60Â°  */
           }
           break;
 
