@@ -7,6 +7,7 @@
 #include "motor_pwm.h"
 #include <string.h>
 #include "main.h"
+#include <math.h>  /* fabsf 求浮点绝对值，sqrtf 求浮点平方根 */
 
 
 /* 24V系统的临时运行电压范围，单位V */
@@ -70,6 +71,18 @@
 
 /* 位置误差进入±1°后，速度指令设为0 */
 #define MOTOR_POSITION_TOLERANCE_DEG        1.0f
+
+/* 位置轨迹的最高规划转速，单位 rpm。
+ * 行程足够长时，规划速度最高达到 100 rpm；
+ * 行程较短时，会提前减速，峰值可以低于 100 rpm。
+ */
+#define POSITION_PROFILE_MAX_RPM       100.0f
+
+/* 位置轨迹的加速度和减速度幅值，单位 rpm/s。
+ * 设为 500 rpm/s，表示在匀加速阶段，每经过 10 ms，
+ * 规划转速增加 5 rpm；匀减速阶段按相同幅值下降。
+ */
+#define POSITION_PROFILE_ACCEL_RPM_S   500.0f
 
 
 
@@ -142,6 +155,22 @@ static volatile int32_t position_target_deg = 0;
 
 /* 上一次位置环运行时间 */
 static uint32_t last_position_control_tick = 0U;	
+/* ==================== 位置轨迹规划状态 ==================== */
+
+/* 保存本次轨迹的起点、终点、方向、峰值速度和各段时间。 */
+static PositionProfile position_profile;
+
+/* 收到新位置命令后置 1，建立好新轨迹后清 0。 */
+static uint8_t position_profile_pending = 0U;
+
+/* 轨迹开始时的 HAL_GetTick()，用来计算整段运动的累计时间。 */
+static uint32_t position_profile_start_tick = 0U;
+
+/* 当前这一拍应该到达的机械角度，后续用于计算位置误差。 */
+static float position_reference_deg = 0.0f;
+
+/* 当前这一拍的规划转速，后续作为速度前馈。 */
+static float position_feedforward_rpm = 0.0f;
 
 	
 	
@@ -1108,6 +1137,104 @@ HAL_StatusTypeDef MotorControl_RequestSpeed(
 }
 
 
+/* 根据起点和终点计算一段从静止开始、到终点停稳的轨迹。 */
+static void PositionProfile_Init(PositionProfile *profile,
+                                 float start_deg,
+                                 float target_deg)
+{
+    float displacement_deg = target_deg - start_deg;
+    float distance_deg = fabsf(displacement_deg);
+
+    /* 1 rpm = 360° / 60 s = 6°/s，先把单位统一成度和秒。 */
+    float max_speed_deg_s = POSITION_PROFILE_MAX_RPM * 6.0f;
+    float accel_deg_s2 = POSITION_PROFILE_ACCEL_RPM_S * 6.0f;
+
+    /* 加到最高速度再减到零，两段合计需要的角度。 */
+    float accel_decel_deg =
+        max_speed_deg_s * max_speed_deg_s / accel_deg_s2;
+
+    profile->start_deg = start_deg;
+    profile->target_deg = target_deg;
+    profile->direction = (displacement_deg < 0.0f) ? -1.0f : 1.0f;
+
+    if (distance_deg <= accel_decel_deg)
+    {
+        /* 短行程：加速到一半行程就开始减速，中间没有匀速段。 */
+        profile->peak_speed_deg_s = sqrtf(distance_deg * accel_deg_s2);
+        profile->cruise_time_s = 0.0f;
+    }
+    else
+    {
+        /* 长行程：加到最高速度，走完中间的匀速段，再减速。 */
+        profile->peak_speed_deg_s = max_speed_deg_s;
+        profile->cruise_time_s =
+            (distance_deg - accel_decel_deg) / max_speed_deg_s;
+    }
+
+    /* 从 0 加到峰值需要的时间。 */
+    profile->accel_time_s = profile->peak_speed_deg_s / accel_deg_s2;
+}
+
+/* 按轨迹开始后的累计时间，计算当前的参考角度和规划转速。 */
+static void PositionProfile_Sample(const PositionProfile *profile,
+                                   uint32_t elapsed_ms,
+                                   float *reference_deg,
+                                   float *planned_rpm)
+{
+    const float accel_deg_s2 = POSITION_PROFILE_ACCEL_RPM_S * 6.0f;
+    const float elapsed_s = (float)elapsed_ms * 0.001f;
+
+    /* 先加速，再匀速。匀速结束时开始减速。 */
+    const float decel_start_s = profile->accel_time_s
+                              + profile->cruise_time_s;
+
+    /* 加减速幅值相同，因此减速时间等于加速时间。 */
+    const float end_s = decel_start_s + profile->accel_time_s;
+
+    float angle_deg;
+    float speed_deg_s;
+
+    /* 到达或超过规划结束时间后，参考角度保持在终点。 */
+    if (elapsed_s >= end_s)
+    {
+        *reference_deg = profile->target_deg;
+        *planned_rpm = 0.0f;
+        return;
+    }
+
+    if (elapsed_s < profile->accel_time_s)
+    {
+        /* 加速段：从静止起步，速度为 a*t，位移为 0.5*a*t*t。 */
+        speed_deg_s = accel_deg_s2 * elapsed_s;
+        angle_deg = profile->start_deg
+                  + profile->direction * 0.5f * speed_deg_s * elapsed_s;
+    }
+    else if (elapsed_s < decel_start_s)
+    {
+        /* 匀速段：总位移 = 加速段位移 + 匀速段位移。 */
+        const float accel_distance_deg =
+            0.5f * profile->peak_speed_deg_s * profile->accel_time_s;
+        const float cruise_elapsed_s = elapsed_s - profile->accel_time_s;
+
+        speed_deg_s = profile->peak_speed_deg_s;
+        angle_deg = profile->start_deg + profile->direction *
+                    (accel_distance_deg + speed_deg_s * cruise_elapsed_s);
+    }
+    else
+    {
+        /* 减速段：用剩余时间算剩余距离，再从终点往回推当前角度。 */
+        const float remaining_s = end_s - elapsed_s;
+
+        speed_deg_s = accel_deg_s2 * remaining_s;
+        angle_deg = profile->target_deg
+                  - profile->direction * 0.5f * speed_deg_s * remaining_s;
+    }
+
+    *reference_deg = angle_deg;
+
+    /* 1 rpm = 6°/s。乘 direction 后，反向运动输出负转速。 */
+    *planned_rpm = profile->direction * speed_deg_s / 6.0f;
+}
 /*
  * 将位置误差转换为速度指令。
  */
@@ -1190,13 +1317,22 @@ HAL_StatusTypeDef MotorControl_RequestPosition(
     {
         primask = __get_PRIMASK();
         __disable_irq();
+		/* 当前规划器要求近零速起步。运动中换目标需要另做重规划。 */
+		if ((normal_stop_in_progress != 0U) ||
+			(MotorSpdRef != 0) ||
+			(fabsf((float)Encoder_GetSpeedRpm()) > MOTOR_ZERO_MAX_SPEED_RPM))
+		{
+			__set_PRIMASK(primask);
+			return HAL_BUSY;
+		}
 
         position_target_deg =
             target_position_deg;
 
         position_control_enabled = 1U;
+		position_profile_pending = 1U;  /* 目标已保存，等待位置环建立新轨迹 */
+		speed_target_rpm = 0;  /* 等轨迹第一拍给出速度目标 */
         normal_stop_in_progress = 0U;
-        speed_target_rpm = initial_speed_rpm;
         last_position_control_tick = HAL_GetTick();
 
         __set_PRIMASK(primask);
@@ -1221,6 +1357,8 @@ HAL_StatusTypeDef MotorControl_RequestPosition(
             target_position_deg;
 
         position_control_enabled = 1U;
+		position_profile_pending = 1U;  /* 目标已保存，等待位置环建立新轨迹 */
+		speed_target_rpm = 0;  /* 等轨迹第一拍给出速度目标 */
         last_position_control_tick = HAL_GetTick();
 
         __set_PRIMASK(primask);
@@ -1236,7 +1374,7 @@ void MotorControl_UpdatePositionControl(void)
     uint32_t primask;
     float actual_position_deg;
     float position_error_deg;
-    int16_t position_speed_rpm;
+    float position_speed_rpm;
 
     if (position_control_enabled == 0U)
     {
@@ -1259,6 +1397,23 @@ void MotorControl_UpdatePositionControl(void)
     }
 
     now = HAL_GetTick();
+	
+	
+	if (position_profile_pending != 0U)
+	{
+		/* 已进入正常闭环，读取此时的实际角度作为轨迹起点。 */
+		position_reference_deg = Encoder_GetMechanicalPositionDeg();
+		position_feedforward_rpm = 0.0f;
+
+		PositionProfile_Init(&position_profile,
+							 position_reference_deg,
+							 (float)position_target_deg);
+
+		position_profile_start_tick = now;  /* 记录整段轨迹的起点时刻 */
+		last_position_control_tick = now;   /* 从这里开始等第一拍 10 ms */
+		position_profile_pending = 0U;
+		return;
+	}
 
     if ((uint32_t)(now -
         last_position_control_tick) <
@@ -1268,17 +1423,42 @@ void MotorControl_UpdatePositionControl(void)
     }
 
     last_position_control_tick = now;
+	
+	/* 传入从轨迹开始算起的累计时间，得到这一拍的角度和转速。 */
+	PositionProfile_Sample(&position_profile,
+						   now - position_profile_start_tick,
+						   &position_reference_deg,
+						   &position_feedforward_rpm);
 
     actual_position_deg =
         Encoder_GetMechanicalPositionDeg();
 
-    position_error_deg =
-        (float)position_target_deg -
-        actual_position_deg;
+    /* 取出这一拍的规划角度和规划转速。 */
+	PositionProfile_Sample(&position_profile,
+						   now - position_profile_start_tick,
+						   &position_reference_deg,
+						   &position_feedforward_rpm);
 
-    position_speed_rpm =
-        MotorControl_PositionErrorToSpeed(
-            position_error_deg);
+	/* 读取编码器实际角度。 */
+	actual_position_deg = Encoder_GetMechanicalPositionDeg();
+
+	/* 用这一拍的规划角度减去实际角度。 */
+	position_error_deg = position_reference_deg - actual_position_deg;
+
+	/* 先用规划转速做前馈。 */
+	position_speed_rpm = position_feedforward_rpm;
+
+	/* 误差超过死区时，把位置环的速度修正量加上去。 */
+	if (fabsf(position_error_deg) > MOTOR_POSITION_TOLERANCE_DEG)
+	{
+		position_speed_rpm +=
+			MOTOR_POSITION_KP_RPM_PER_DEG * position_error_deg;
+	}
+
+	/* 对合成后的速度目标做正反向限幅。 */
+	position_speed_rpm = fmaxf(-(float)MOTOR_POSITION_SPEED_LIMIT_RPM,
+							  fminf((float)MOTOR_POSITION_SPEED_LIMIT_RPM,
+									position_speed_rpm));
 
     /*
      * 位置环允许产生0rpm。
@@ -1288,7 +1468,11 @@ void MotorControl_UpdatePositionControl(void)
     primask = __get_PRIMASK();
     __disable_irq();
 
-    speed_target_rpm = position_speed_rpm;
+    /* 如果计算期间已故障停机，就保留停机逻辑写入的零速。 */
+	if ((position_control_enabled != 0U) && (control_run_requested != 0U))
+	{
+		speed_target_rpm = (int16_t)position_speed_rpm;
+	}
 
     __set_PRIMASK(primask);
 }

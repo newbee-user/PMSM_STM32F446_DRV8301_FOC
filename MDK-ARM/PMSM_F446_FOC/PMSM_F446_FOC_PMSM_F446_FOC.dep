@@ -1,8 +1,8 @@
 Dependencies for Project 'PMSM_F446_FOC', Target 'PMSM_F446_FOC': (DO NOT MODIFY !)
 F (startup_stm32f446xx.s)(0x6B005607)(--cpu Cortex-M4.fp -g --apcs=interwork -I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include--pd "__UVISION_VERSION SETA 524" --pd "_RTE_ SETA 1" --pd "STM32F446xx SETA 1"--list startup_stm32f446xx.lst --xref -o pmsm_f446_foc\startup_stm32f446xx.o --depend pmsm_f446_foc\startup_stm32f446xx.d)
-F (..\Core\Inc\motor_control.h)(0x6B141A0B)()
-F (..\Core\Src\motor_control.c)(0x6B181692)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_control.o --omf_browse pmsm_f446_foc\motor_control.crf --depend pmsm_f446_foc\motor_control.d)
-I (../Core/Inc/motor_control.h)(0x6B141A0B)
+F (..\Core\Inc\motor_control.h)(0x6B1EB821)()
+F (..\Core\Src\motor_control.c)(0x6B1FEF1B)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_control.o --omf_browse pmsm_f446_foc\motor_control.crf --depend pmsm_f446_foc\motor_control.d)
+I (../Core/Inc/motor_control.h)(0x6B1EB821)
 I (../Core/Inc/main.h)(0x6AE35DD6)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
@@ -40,15 +40,16 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-I (../interface/drv8301.h)(0x6B001658)
-I (../interface/encoder.h)(0x6B11828E)
+I (../interface/drv8301.h)(0x6B1A6530)
+I (../interface/encoder.h)(0x6B1A6530)
 I (../common/PMSM_MC.h)(0x6B0E8DB8)
 I (../common/rtwtypes.h)(0x6B0E8DB8)
-I (../interface/motor_adc.h)(0x6AEC86B7)
-I (../interface/motor_pwm.h)(0x6AF04CD7)
+I (../interface/motor_adc.h)(0x6B1A6530)
+I (../interface/motor_pwm.h)(0x6B1A6530)
 I (D:\keil5\ARM\ARMCC\include\string.h)(0x588B8344)
-F (..\Core\Src\motor_command.c)(0x6B16C0D5)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_command.o --omf_browse pmsm_f446_foc\motor_command.crf --depend pmsm_f446_foc\motor_command.d)
-I (../Core/Inc/motor_command.h)(0x6B12DD35)
+I (D:\keil5\ARM\ARMCC\include\math.h)(0x588B8344)
+F (..\Core\Src\motor_command.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_command.o --omf_browse pmsm_f446_foc\motor_command.crf --depend pmsm_f446_foc\motor_command.d)
+I (../Core/Inc/motor_command.h)(0x6B193083)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h)(0x6AC4FCD7)
@@ -85,11 +86,11 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-I (../interface/uart_receiver.h)(0x6B12E76F)
+I (../interface/uart_receiver.h)(0x6B1A6530)
 I (D:\keil5\ARM\ARMCC\include\stdlib.h)(0x588B8344)
 I (D:\keil5\ARM\ARMCC\include\string.h)(0x588B8344)
-F (..\Core\Inc\motor_command.h)(0x6B12DD35)()
-F (../Core/Src/main.c)(0x6B181637)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\main.o --omf_browse pmsm_f446_foc\main.crf --depend pmsm_f446_foc\main.d)
+F (..\Core\Inc\motor_command.h)(0x6B193083)()
+F (../Core/Src/main.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\main.o --omf_browse pmsm_f446_foc\main.crf --depend pmsm_f446_foc\main.d)
 I (../Core/Inc/main.h)(0x6AE35DD6)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
@@ -134,15 +135,15 @@ I (../Core/Inc/tim.h)(0x6AE0B54D)
 I (../Core/Inc/usart.h)(0x6ADCB83B)
 I (../Core/Inc/gpio.h)(0x6ADCB83B)
 I (D:\keil5\ARM\ARMCC\include\stdio.h)(0x588B8344)
-I (../interface/drv8301.h)(0x6B001658)
-I (../interface/encoder.h)(0x6B11828E)
-I (../Core/Inc/motor_control.h)(0x6B141A0B)
-I (../interface/motor_adc.h)(0x6AEC86B7)
-I (../interface/motor_pwm.h)(0x6AF04CD7)
-I (../interface/uart_receiver.h)(0x6B12E76F)
-I (../Core/Inc/motor_command.h)(0x6B12DD35)
-I (../interface/OLED.h)(0x6B005D11)
-I (../Core/Inc/motor_display.h)(0x6B0057B7)
+I (../interface/drv8301.h)(0x6B1A6530)
+I (../interface/encoder.h)(0x6B1A6530)
+I (../Core/Inc/motor_control.h)(0x6B1EB821)
+I (../interface/motor_adc.h)(0x6B1A6530)
+I (../interface/motor_pwm.h)(0x6B1A6530)
+I (../interface/uart_receiver.h)(0x6B1A6530)
+I (../Core/Inc/motor_command.h)(0x6B193083)
+I (../interface/OLED.h)(0x6B1A6530)
+I (../Core/Inc/motor_display.h)(0x6B1930A3)
 F (../Core/Src/gpio.c)(0x6AE35DD4)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\gpio.o --omf_browse pmsm_f446_foc\gpio.crf --depend pmsm_f446_foc\gpio.d)
 I (../Core/Inc/gpio.h)(0x6ADCB83B)
 I (../Core/Inc/main.h)(0x6AE35DD6)
@@ -182,7 +183,7 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-F (../Core/Src/adc.c)(0x6AE72C51)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\adc.o --omf_browse pmsm_f446_foc\adc.crf --depend pmsm_f446_foc\adc.d)
+F (../Core/Src/adc.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\adc.o --omf_browse pmsm_f446_foc\adc.crf --depend pmsm_f446_foc\adc.d)
 I (../Core/Inc/adc.h)(0x6AE35DD4)
 I (../Core/Inc/main.h)(0x6AE35DD6)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
@@ -454,11 +455,11 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-F (..\Core\Src\motor_display.c)(0x6B0BFA62)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_display.o --omf_browse pmsm_f446_foc\motor_display.crf --depend pmsm_f446_foc\motor_display.d)
-I (../Core/Inc/motor_display.h)(0x6B0057B7)
-I (../interface/OLED.h)(0x6B005D11)
+F (..\Core\Src\motor_display.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_display.o --omf_browse pmsm_f446_foc\motor_display.crf --depend pmsm_f446_foc\motor_display.d)
+I (../Core/Inc/motor_display.h)(0x6B1930A3)
+I (../interface/OLED.h)(0x6B1A6530)
 I (D:\keil5\ARM\ARMCC\include\stdint.h)(0x588B8344)
-I (../Core/Inc/motor_control.h)(0x6B141A0B)
+I (../Core/Inc/motor_control.h)(0x6B1EB821)
 I (../Core/Inc/main.h)(0x6AE35DD6)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
@@ -495,9 +496,9 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-I (../interface/drv8301.h)(0x6B001658)
+I (../interface/drv8301.h)(0x6B1A6530)
 I (D:\keil5\ARM\ARMCC\include\stdio.h)(0x588B8344)
-F (..\Core\Inc\motor_display.h)(0x6B0057B7)()
+F (..\Core\Inc\motor_display.h)(0x6B1930A3)()
 F (../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_adc.c)(0x6AC4FCD7)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\stm32f4xx_hal_adc.o --omf_browse pmsm_f446_foc\stm32f4xx_hal_adc.crf --depend pmsm_f446_foc\stm32f4xx_hal_adc.d)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
@@ -980,7 +981,7 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-F (../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c)(0x6AC4FCD7)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\stm32f4xx_hal.o --omf_browse pmsm_f446_foc\stm32f4xx_hal.crf --depend pmsm_f446_foc\stm32f4xx_hal.d)
+F (../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal.c)(0x6B181DBF)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\stm32f4xx_hal.o --omf_browse pmsm_f446_foc\stm32f4xx_hal.crf --depend pmsm_f446_foc\stm32f4xx_hal.d)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h)(0x6AC4FCD7)
@@ -1313,8 +1314,8 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-F (..\interface\drv8301.c)(0x6B001658)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\drv8301.o --omf_browse pmsm_f446_foc\drv8301.crf --depend pmsm_f446_foc\drv8301.d)
-I (..\interface\drv8301.h)(0x6B001658)
+F (..\interface\drv8301.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\drv8301.o --omf_browse pmsm_f446_foc\drv8301.crf --depend pmsm_f446_foc\drv8301.d)
+I (..\interface\drv8301.h)(0x6B1A6530)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h)(0x6AC4FCD7)
@@ -1353,9 +1354,9 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
 I (../Core/Inc/main.h)(0x6AE35DD6)
 I (../Core/Inc/spi.h)(0x6ADE09E1)
-F (..\interface\drv8301.h)(0x6B001658)()
-F (..\interface\encoder.c)(0x6B12D864)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\encoder.o --omf_browse pmsm_f446_foc\encoder.crf --depend pmsm_f446_foc\encoder.d)
-I (..\interface\encoder.h)(0x6B11828E)
+F (..\interface\drv8301.h)(0x6B1A6530)()
+F (..\interface\encoder.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\encoder.o --omf_browse pmsm_f446_foc\encoder.crf --depend pmsm_f446_foc\encoder.d)
+I (..\interface\encoder.h)(0x6B1A6530)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h)(0x6AC4FCD7)
@@ -1394,9 +1395,9 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
 I (../Core/Inc/tim.h)(0x6AE0B54D)
 I (../Core/Inc/main.h)(0x6AE35DD6)
-F (..\interface\encoder.h)(0x6B11828E)()
-F (..\interface\motor_adc.c)(0x6AEDE62E)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_adc.o --omf_browse pmsm_f446_foc\motor_adc.crf --depend pmsm_f446_foc\motor_adc.d)
-I (..\interface\motor_adc.h)(0x6AEC86B7)
+F (..\interface\encoder.h)(0x6B1A6530)()
+F (..\interface\motor_adc.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_adc.o --omf_browse pmsm_f446_foc\motor_adc.crf --depend pmsm_f446_foc\motor_adc.d)
+I (..\interface\motor_adc.h)(0x6B1A6530)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h)(0x6AC4FCD7)
@@ -1435,9 +1436,9 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
 I (../Core/Inc/adc.h)(0x6AE35DD4)
 I (../Core/Inc/main.h)(0x6AE35DD6)
-F (..\interface\motor_adc.h)(0x6AEC86B7)()
-F (..\interface\motor_pwm.c)(0x6AF04CD7)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_pwm.o --omf_browse pmsm_f446_foc\motor_pwm.crf --depend pmsm_f446_foc\motor_pwm.d)
-I (..\interface\motor_pwm.h)(0x6AF04CD7)
+F (..\interface\motor_adc.h)(0x6B1A6530)()
+F (..\interface\motor_pwm.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\motor_pwm.o --omf_browse pmsm_f446_foc\motor_pwm.crf --depend pmsm_f446_foc\motor_pwm.d)
+I (..\interface\motor_pwm.h)(0x6B1A6530)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h)(0x6AC4FCD7)
@@ -1476,9 +1477,9 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
 I (../Core/Inc/tim.h)(0x6AE0B54D)
 I (../Core/Inc/main.h)(0x6AE35DD6)
-F (..\interface\motor_pwm.h)(0x6AF04CD7)()
-F (..\interface\uart_receiver.c)(0x6B12E90A)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\uart_receiver.o --omf_browse pmsm_f446_foc\uart_receiver.crf --depend pmsm_f446_foc\uart_receiver.d)
-I (..\interface\uart_receiver.h)(0x6B12E76F)
+F (..\interface\motor_pwm.h)(0x6B1A6530)()
+F (..\interface\uart_receiver.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\uart_receiver.o --omf_browse pmsm_f446_foc\uart_receiver.crf --depend pmsm_f446_foc\uart_receiver.d)
+I (..\interface\uart_receiver.h)(0x6B1A6530)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x6AC4FCD7)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x6B003A96)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc.h)(0x6AC4FCD7)
@@ -1515,9 +1516,9 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-F (..\interface\uart_receiver.h)(0x6B12E76F)()
+F (..\interface\uart_receiver.h)(0x6B1A6530)()
 F (..\interface\OLED.c)(0x6B00609A)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\oled.o --omf_browse pmsm_f446_foc\oled.crf --depend pmsm_f446_foc\oled.d)
-I (..\interface\OLED.h)(0x6B005D11)
+I (..\interface\OLED.h)(0x6B1A6530)
 I (D:\keil5\ARM\ARMCC\include\stdint.h)(0x588B8344)
 I (..\interface\OLED_Font.h)(0x6B00407C)
 I (../Core/Inc/i2c.h)(0x6B003A95)
@@ -1557,10 +1558,10 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x6AC4FCD7)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x6AC4FCD7)
-F (..\interface\OLED.h)(0x6B005D11)()
+F (..\interface\OLED.h)(0x6B1A6530)()
 F (..\interface\OLED_Font.h)(0x6B00407C)()
 F (..\common\multiword_types.h)(0x6B0E8DB8)()
-F (..\common\PMSM_MC.c)(0x6B0E8DB8)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\pmsm_mc.o --omf_browse pmsm_f446_foc\pmsm_mc.crf --depend pmsm_f446_foc\pmsm_mc.d)
+F (..\common\PMSM_MC.c)(0x6B1A6530)(--c99 -c --cpu Cortex-M4.fp -g -O0 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ../interface -I ../common-I.\RTE\_PMSM_F446_FOC-ID:\keil5\ARM\PACK\ARM\CMSIS\5.0.1\CMSIS\Include-ID:\keil5\ARM\PACK\Keil\STM32F4xx_DFP\2.17.1\Drivers\CMSIS\Device\ST\STM32F4xx\Include-D__UVISION_VERSION="524" -D_RTE_ -DSTM32F446xx -DUSE_HAL_DRIVER -DSTM32F446xx-o pmsm_f446_foc\pmsm_mc.o --omf_browse pmsm_f446_foc\pmsm_mc.crf --depend pmsm_f446_foc\pmsm_mc.d)
 I (..\common\PMSM_MC.h)(0x6B0E8DB8)
 I (..\common\rtwtypes.h)(0x6B0E8DB8)
 I (D:\keil5\ARM\ARMCC\include\math.h)(0x588B8344)

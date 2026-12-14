@@ -12,6 +12,17 @@ HAL_StatusTypeDef MotorControl_UpdatePhaseCurrents(
 	
 typedef struct
 {
+    float start_deg;             /* 轨迹起点，机械角度 */
+    float target_deg;            /* 轨迹终点，机械角度 */
+    float direction;             /* +1 表示正向，-1 表示反向 */
+    float peak_speed_deg_s;      /* 这段行程的峰值速度，单位 °/s */
+    float accel_time_s;          /* 加速时间，减速时间与它相同 */
+    float cruise_time_s;         /* 匀速时间，为 0 时是三角形速度曲线 */
+} PositionProfile;
+
+	
+typedef struct
+{
     int16_t target_rpm;       /* 最终目标转速 */
     int16_t reference_rpm;    /* 斜坡后的当前参考转速 */
     int16_t actual_rpm;       /* 模型计算的实际转速 */
