@@ -133,5 +133,6 @@ HAL_StatusTypeDef MotorControl_RequestPosition(
 void MotorControl_UpdatePositionControl(void);
 
 uint8_t MotorControl_PositionIsSettled(void);
+uint8_t MotorControl_IsPositionProfileDone(void);
 
 #endif

@@ -1507,6 +1507,11 @@ uint8_t MotorControl_PositionIsSettled(void)
             fabsf((float)Encoder_GetSpeedRpm())
                 <= MOTOR_POSITION_ARRIVAL_MAX_RPM) ? 1U : 0U;
 }
+/* 让主循环读取轨迹是否已经结束。 */
+uint8_t MotorControl_IsPositionProfileDone(void)
+{
+    return position_profile_done;
+}
 
 void MotorControl_GetStatus(
     MotorControl_Status *status)

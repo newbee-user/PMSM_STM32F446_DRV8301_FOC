@@ -65,12 +65,24 @@ volatile float current_test_negative;
 #define MOTOR_PREP_ENABLE    1U
 
 
-#define POSITION_STILL_TIME_MS  100U
+#define POSITION_STILL_TIME_MS        100U
+#define POSITION_ARRIVAL_TIMEOUT_MS  1000U
 
-static uint8_t position_report_pending = 0U;
-static uint8_t position_still_timing = 0U;
-static uint32_t position_still_since = 0U;
+typedef enum
+{
+    POSITION_REPORT_IDLE,          /* 当前没有位置命令等回报 */
+    POSITION_REPORT_WAIT_PROFILE,  /* 等轨迹走完 */
+    POSITION_REPORT_WAIT_ARRIVAL,  /* 轨迹已结束，等实际电机停稳 */
+    POSITION_REPORT_SEND_OK,       /* 已确认到位，等待串口发送 */
+    POSITION_REPORT_SEND_TIMEOUT   /* 已判定超时，等待串口发送 */
+} PositionReportState;
+
+static PositionReportState position_report_state = POSITION_REPORT_IDLE;
+static uint8_t position_still_timing = 0U;       /* 是否正在累计停稳时间 */
+static uint32_t position_still_since = 0U;       /* 本次停稳计时起点 */
+static uint32_t position_profile_end_tick = 0U;  /* 首次看到轨迹结束的时刻 */
 static uint8_t position_ok_message[] = "POS_OK\r\n";
+static uint8_t position_timeout_message[] = "POS_TIMEOUT\r\n";
 
 typedef enum
 {
@@ -137,34 +149,80 @@ void SystemClock_Config(void);
 static void PositionReport_Service(void)
 {
     uint32_t now;
+    uint32_t elapsed;
+    uint8_t *message;
+    uint16_t length;
 
-    if (position_report_pending == 0U)
+    if (position_report_state == POSITION_REPORT_IDLE)
     {
-        return;
-    }
-
-    /* 中途超出角度或转速容差，下次重新计满 100 ms。 */
-    if (MotorControl_PositionIsSettled() == 0U)
-    {
-        position_still_timing = 0U;
         return;
     }
 
     now = HAL_GetTick();
 
-    if (position_still_timing == 0U)
+    if (position_report_state == POSITION_REPORT_WAIT_PROFILE)
     {
-        position_still_since = now;
-        position_still_timing = 1U;
-        return;
+        if (MotorControl_IsPositionProfileDone() == 0U)
+        {
+            return;
+        }
+
+        /* 第一次看到轨迹结束，只在这里记录一次 1 秒计时的起点。 */
+        position_profile_end_tick = now;
+        position_still_timing = 0U;
+        position_report_state = POSITION_REPORT_WAIT_ARRIVAL;
     }
 
-    /* 串口忙就下轮再试，成功启动发送后清标志，只回报一次。 */
-    if ((uint32_t)(now - position_still_since) >= POSITION_STILL_TIME_MS &&
-        HAL_UART_Transmit_IT(&huart2, position_ok_message,
-                             sizeof(position_ok_message) - 1U) == HAL_OK)
+    if (position_report_state == POSITION_REPORT_WAIT_ARRIVAL)
     {
-        position_report_pending = 0U;
+        elapsed = now - position_profile_end_tick;
+
+        if (MotorControl_PositionIsSettled() == 0U)
+        {
+            /* 失去停稳条件，只重置 100 ms 计时。 */
+            position_still_timing = 0U;
+        }
+        else if (position_still_timing == 0U)
+        {
+            position_still_since = now;
+            position_still_timing = 1U;
+        }
+        else if ((now - position_still_since >= POSITION_STILL_TIME_MS) &&
+                 (position_still_since - position_profile_end_tick <=
+                  POSITION_ARRIVAL_TIMEOUT_MS - POSITION_STILL_TIME_MS))
+        {
+            /* 连续停稳满 100 ms，且这 100 ms 能在时限内完成。 */
+            position_report_state = POSITION_REPORT_SEND_OK;
+        }
+
+        if (position_report_state == POSITION_REPORT_WAIT_ARRIVAL)
+        {
+            if (elapsed < POSITION_ARRIVAL_TIMEOUT_MS)
+            {
+                return;
+            }
+
+            /* 先锁定超时结果，再执行一次正常停机。 */
+            position_report_state = POSITION_REPORT_SEND_TIMEOUT;
+            MotorControl_RequestNormalStop();
+        }
+    }
+
+    if (position_report_state == POSITION_REPORT_SEND_OK)
+    {
+        message = position_ok_message;
+        length = sizeof(position_ok_message) - 1U;
+    }
+    else
+    {
+        message = position_timeout_message;
+        length = sizeof(position_timeout_message) - 1U;
+    }
+
+    /* 串口忙时保留结果，下轮重试。发送启动成功后清除回报状态。 */
+    if (HAL_UART_Transmit_IT(&huart2, message, length) == HAL_OK)
+    {
+        position_report_state = POSITION_REPORT_IDLE;
     }
 }
 
@@ -524,7 +582,7 @@ current_test_negative =
 				/* 停止优先，同时丢弃尚未执行的启动命令 */
 				pending_start_rpm = 0;
 				pending_stop_request = 0U;
-				position_report_pending = 0U;  /* 新增：取消旧的到位回报 */
+				position_report_state = POSITION_REPORT_IDLE;  /* 用户中止，取消本次回报 */
 				MotorControl_RequestNormalStop();
 			}
 			else if (pending_zero_request != 0U)
@@ -541,7 +599,7 @@ current_test_negative =
 						(Encoder_GetRawCount() == zero_last_count))
 					{
 						Encoder_SetMechanicalZero();
-						position_report_pending = 0U;  /* 新增：机械零点已改变，取消旧的到位回报 */
+						position_report_state = POSITION_REPORT_IDLE;  /* 零点已改变，取消旧回报 */
 						position_zero_valid = 1U;
 						last_zero_status = HAL_OK;
 					}
@@ -563,7 +621,7 @@ current_test_negative =
 					{
 						if (MotorControl_RequestPosition(requested_position_deg) == HAL_OK)
 						{
-							position_report_pending = 1U;
+							position_report_state = POSITION_REPORT_WAIT_PROFILE;  /* 新命令先等轨迹结束 */
 							position_still_timing = 0U;
 						}
 					}
