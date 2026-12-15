@@ -132,4 +132,6 @@ HAL_StatusTypeDef MotorControl_RequestPosition(
 /* 主循环持续调用，内部每10ms更新一次位置环 */
 void MotorControl_UpdatePositionControl(void);
 
+uint8_t MotorControl_PositionIsSettled(void);
+
 #endif

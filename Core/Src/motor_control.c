@@ -83,6 +83,7 @@
  * 规划转速增加 5 rpm；匀减速阶段按相同幅值下降。
  */
 #define POSITION_PROFILE_ACCEL_RPM_S   500.0f
+#define MOTOR_POSITION_ARRIVAL_MAX_RPM  5  /* 到位判定允许的最大实际转速 */
 
 
 
@@ -171,6 +172,8 @@ static float position_reference_deg = 0.0f;
 
 /* 当前这一拍的规划转速，后续作为速度前馈。 */
 static float position_feedforward_rpm = 0.0f;
+/* 1 表示本次轨迹已走完，接下来仍需检查实际位置和转速。 */
+static volatile uint8_t position_profile_done = 0U;
 
 	
 	
@@ -654,6 +657,7 @@ void MotorControl_Stop(void)
 	MotorSpdRef = 0;
 	normal_stop_in_progress = 0U;
 	position_control_enabled = 0U;
+	position_profile_done = 0U;  /* 新增：退出位置模式，清除轨迹结束标志 */
 
 	MotorPWM_DisableOutputs();
 
@@ -665,6 +669,7 @@ void MotorControl_RequestNormalStop(void)
 {
 	/* STOP同时退出位置控制模式 */
     position_control_enabled = 0U;
+	position_profile_done = 0U;  /* 新增：退出位置模式，清除轨迹结束标志 */
 
     if (control_run_requested == 0U)
     {
@@ -1125,6 +1130,7 @@ HAL_StatusTypeDef MotorControl_RequestSpeed(
 	
 	/* 手动速度命令会退出位置控制模式 */
     position_control_enabled = 0U;
+	position_profile_done = 0U;  /* 新增：退出位置模式，清除轨迹结束标志 */
 
     /* 已经运行：只更新目标转速 */
     if (control_run_requested != 0U)
@@ -1176,7 +1182,7 @@ static void PositionProfile_Init(PositionProfile *profile,
 }
 
 /* 按轨迹开始后的累计时间，计算当前的参考角度和规划转速。 */
-static void PositionProfile_Sample(const PositionProfile *profile,
+static uint8_t PositionProfile_Sample(const PositionProfile *profile,
                                    uint32_t elapsed_ms,
                                    float *reference_deg,
                                    float *planned_rpm)
@@ -1199,7 +1205,7 @@ static void PositionProfile_Sample(const PositionProfile *profile,
     {
         *reference_deg = profile->target_deg;
         *planned_rpm = 0.0f;
-        return;
+        return 1U;
     }
 
     if (elapsed_s < profile->accel_time_s)
@@ -1234,6 +1240,7 @@ static void PositionProfile_Sample(const PositionProfile *profile,
 
     /* 1 rpm = 6°/s。乘 direction 后，反向运动输出负转速。 */
     *planned_rpm = profile->direction * speed_deg_s / 6.0f;
+	return 0U;
 }
 /*
  * 将位置误差转换为速度指令。
@@ -1305,6 +1312,7 @@ HAL_StatusTypeDef MotorControl_RequestPosition(
             target_position_deg;
 
         position_control_enabled = 0U;
+		position_profile_done = 1U;  /* 新增：轴已在目标附近，无需起动走轨迹 */
 
         return HAL_OK;
     }
@@ -1331,6 +1339,7 @@ HAL_StatusTypeDef MotorControl_RequestPosition(
 
         position_control_enabled = 1U;
 		position_profile_pending = 1U;  /* 目标已保存，等待位置环建立新轨迹 */
+		position_profile_done = 0U;
 		speed_target_rpm = 0;  /* 等轨迹第一拍给出速度目标 */
         normal_stop_in_progress = 0U;
         last_position_control_tick = HAL_GetTick();
@@ -1358,6 +1367,7 @@ HAL_StatusTypeDef MotorControl_RequestPosition(
 
         position_control_enabled = 1U;
 		position_profile_pending = 1U;  /* 目标已保存，等待位置环建立新轨迹 */
+		position_profile_done = 0U;
 		speed_target_rpm = 0;  /* 等轨迹第一拍给出速度目标 */
         last_position_control_tick = HAL_GetTick();
 
@@ -1375,6 +1385,7 @@ void MotorControl_UpdatePositionControl(void)
     float actual_position_deg;
     float position_error_deg;
     float position_speed_rpm;
+	uint8_t profile_done;
 
     if (position_control_enabled == 0U)
     {
@@ -1424,6 +1435,11 @@ void MotorControl_UpdatePositionControl(void)
 
     last_position_control_tick = now;
 	
+	profile_done = PositionProfile_Sample(&position_profile,
+                                      now - position_profile_start_tick,
+                                      &position_reference_deg,
+                                      &position_feedforward_rpm);
+	
 	/* 传入从轨迹开始算起的累计时间，得到这一拍的角度和转速。 */
 	PositionProfile_Sample(&position_profile,
 						   now - position_profile_start_tick,
@@ -1472,9 +1488,24 @@ void MotorControl_UpdatePositionControl(void)
 	if ((position_control_enabled != 0U) && (control_run_requested != 0U))
 	{
 		speed_target_rpm = (int16_t)position_speed_rpm;
+		position_profile_done = profile_done;
 	}
 
     __set_PRIMASK(primask);
+}
+
+uint8_t MotorControl_PositionIsSettled(void)
+{
+    /* 轨迹结束后，才检查实际角度和实际转速。 */
+    if (position_profile_done == 0U)
+    {
+        return 0U;
+    }
+
+    return (fabsf((float)position_target_deg - Encoder_GetMechanicalPositionDeg())
+                <= MOTOR_POSITION_TOLERANCE_DEG &&
+            fabsf((float)Encoder_GetSpeedRpm())
+                <= MOTOR_POSITION_ARRIVAL_MAX_RPM) ? 1U : 0U;
 }
 
 void MotorControl_GetStatus(

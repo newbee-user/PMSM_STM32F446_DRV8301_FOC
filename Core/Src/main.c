@@ -64,6 +64,14 @@ volatile float current_test_negative;
 /* 当前驱动板未接，保持为0；实物上电准备时再开启 */
 #define MOTOR_PREP_ENABLE    1U
 
+
+#define POSITION_STILL_TIME_MS  100U
+
+static uint8_t position_report_pending = 0U;
+static uint8_t position_still_timing = 0U;
+static uint32_t position_still_since = 0U;
+static uint8_t position_ok_message[] = "POS_OK\r\n";
+
 typedef enum
 {
     MOTOR_PREP_WAIT_BUS = 0,    /* 等待第一次成功读取母线电压 */
@@ -126,6 +134,39 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void PositionReport_Service(void)
+{
+    uint32_t now;
+
+    if (position_report_pending == 0U)
+    {
+        return;
+    }
+
+    /* 中途超出角度或转速容差，下次重新计满 100 ms。 */
+    if (MotorControl_PositionIsSettled() == 0U)
+    {
+        position_still_timing = 0U;
+        return;
+    }
+
+    now = HAL_GetTick();
+
+    if (position_still_timing == 0U)
+    {
+        position_still_since = now;
+        position_still_timing = 1U;
+        return;
+    }
+
+    /* 串口忙就下轮再试，成功启动发送后清标志，只回报一次。 */
+    if ((uint32_t)(now - position_still_since) >= POSITION_STILL_TIME_MS &&
+        HAL_UART_Transmit_IT(&huart2, position_ok_message,
+                             sizeof(position_ok_message) - 1U) == HAL_OK)
+    {
+        position_report_pending = 0U;
+    }
+}
 
 /* USER CODE END 0 */
 
@@ -483,6 +524,7 @@ current_test_negative =
 				/* 停止优先，同时丢弃尚未执行的启动命令 */
 				pending_start_rpm = 0;
 				pending_stop_request = 0U;
+				position_report_pending = 0U;  /* 新增：取消旧的到位回报 */
 				MotorControl_RequestNormalStop();
 			}
 			else if (pending_zero_request != 0U)
@@ -499,6 +541,7 @@ current_test_negative =
 						(Encoder_GetRawCount() == zero_last_count))
 					{
 						Encoder_SetMechanicalZero();
+						position_report_pending = 0U;  /* 新增：机械零点已改变，取消旧的到位回报 */
 						position_zero_valid = 1U;
 						last_zero_status = HAL_OK;
 					}
@@ -518,7 +561,11 @@ current_test_negative =
 
 					if (position_zero_valid != 0U)
 					{
-						(void)MotorControl_RequestPosition(requested_position_deg);
+						if (MotorControl_RequestPosition(requested_position_deg) == HAL_OK)
+						{
+							position_report_pending = 1U;
+							position_still_timing = 0U;
+						}
 					}
 				}
 				else
@@ -554,6 +601,7 @@ current_test_negative =
 	/* 根据参考速度和独立编码器速度检查堵转 */
 	MotorControl_CheckStall();
 	MotorControl_CheckOverspeed();
+	PositionReport_Service();
 	
 	 /*
      * 新增：OLED属于低优先级任务，
